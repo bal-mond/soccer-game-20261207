@@ -2,16 +2,37 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Harbour Cup: Road to the Final</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
+<title>Harbour Cup: Night of Legends</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0a1424; height: 100%; overflow: hidden; }
+  #wrap { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+  canvas { width: min(100vw, 177.78vh); height: min(100vh, 56.25vw); display: block; background: #0c1a33; touch-action: none; }
+  #touch-ui { display: none; position: absolute; inset: 0; pointer-events: none; }
+  #stick { position: absolute; left: 24px; bottom: 24px; width: 120px; height: 120px; border-radius: 50%;
+    background: rgba(255,255,255,0.10); border: 2px solid rgba(255,255,255,0.35); pointer-events: auto; }
+  #stick-knob { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%;
+    background: rgba(255,210,63,0.85); }
+  .tbtn { position: absolute; bottom: 32px; width: 72px; height: 72px; border-radius: 50%; border: none;
+    font: bold 14px sans-serif; color: #0a1424; pointer-events: auto; }
+  #btn-pass { right: 180px; background: #7fc8f8; }
+  #btn-shoot { right: 96px; background: #ffd23f; }
+  #btn-skill { right: 12px; background: #f4f6f8; }
+  #btn-sub { right: 264px; bottom: 110px; width: 56px; height: 56px; background: #e4572e; color: #fff; }
+</style>
 </head>
 <body>
 <div id="wrap">
-  <canvas id="game" width="1280" height="720"></canvas>
-  <p id="help">Harbour Cup: Road to the Final — a 5-a-side tournament. Move: WASD / arrows. Shoot: SPACE. Chip: C. Pass: X. Through-ball: Z. Sprint: SHIFT. Pause: P. Mute: M.</p>
+  <canvas id="pitch" width="1280" height="720"></canvas>
+  <div id="touch-ui">
+    <div id="stick"><div id="stick-knob"></div></div>
+    <button class="tbtn" id="btn-pass" data-btn="pass">PASS</button>
+    <button class="tbtn" id="btn-shoot" data-btn="shoot">SHOOT</button>
+    <button class="tbtn" id="btn-skill" data-btn="skill">SKILL</button>
+    <button class="tbtn" id="btn-sub" data-btn="sub">SUB</button>
+  </div>
 </div>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>
