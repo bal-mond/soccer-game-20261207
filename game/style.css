@@ -1,0 +1,47 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: #06121f; overflow: hidden; font-family: "Segoe UI", Verdana, sans-serif; }
+#stage { position: relative; width: 1280px; height: 800px; margin: 0 auto; background: #0a2e1c; }
+canvas { display: block; width: 1280px; height: 800px; }
+.hidden { display: none !important; }
+#hud { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; z-index: 5; }
+#scorebug { background: rgba(4, 18, 32, .88); color: #fff; border: 2px solid #ffd23e; border-radius: 10px; padding: 6px 14px; font-size: 20px; font-weight: 700; letter-spacing: .5px; display: flex; gap: 8px; align-items: center; }
+#scorebug b { color: #ffd23e; font-size: 24px; }
+#scorebug .dash { color: #9fd8ff; }
+#clock { color: #9fd8ff; font-variant-numeric: tabular-nums; }
+#phase { font-size: 12px; color: #ffd23e; background: #123; padding: 3px 7px; border-radius: 6px; }
+#momentum, #crowdMeter { width: 150px; height: 22px; background: rgba(4,18,32,.85); border: 1px solid #3a6ea5; border-radius: 11px; position: relative; overflow: hidden; }
+#momentumFill, #crowdFill { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; background: linear-gradient(90deg, #2fae5f, #ffd23e); }
+#crowdFill { background: linear-gradient(90deg, #7a5cff, #ff5c8a); }
+#momentum span, #crowdMeter span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; letter-spacing: 2px; color: #fff; font-weight: 700; text-shadow: 0 1px 2px #000; }
+#ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: rgba(3, 12, 24, .92); color: #ffe98a; display: flex; align-items: center; padding: 0 16px; font-size: 15px; font-weight: 600; z-index: 5; border-top: 2px solid #ffd23e; overflow: hidden; white-space: nowrap; }
+#banner { position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: #fff; font-size: 64px; font-weight: 900; letter-spacing: 2px; text-shadow: 0 4px 0 #123, 0 8px 24px rgba(0,0,0,.7); z-index: 6; pointer-events: none; }
+#banner small { display: block; font-size: 26px; color: #ffd23e; letter-spacing: 4px; }
+#overlay { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(3, 14, 26, .72); }
+#overlay .panel { width: 860px; max-height: 760px; overflow-y: auto; background: linear-gradient(180deg, #0d2c4e, #071a30); border: 3px solid #ffd23e; border-radius: 16px; padding: 26px 34px; color: #eaf4ff; }
+#overlay h1 { font-size: 44px; color: #ffd23e; letter-spacing: 1px; text-align: center; }
+#overlay h2 { font-size: 22px; color: #9fd8ff; margin: 14px 0 6px; }
+#overlay h3 { font-size: 15px; color: #ffd23e; margin: 12px 0 4px; letter-spacing: 1px; }
+#overlay p { font-size: 15px; line-height: 1.5; color: #cfe4f7; }
+#overlay .sub { text-align: center; color: #9fd8ff; font-size: 16px; margin-top: 4px; }
+#overlay .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+#overlay .mode { background: #123a5e; border: 2px solid #3a6ea5; border-radius: 12px; padding: 12px 14px; cursor: pointer; }
+#overlay .mode:hover, #overlay .mode.sel { border-color: #ffd23e; background: #1a4a75; }
+#overlay .mode b { color: #ffd23e; font-size: 17px; }
+#overlay .mode span { display: block; font-size: 13px; color: #bcd9ef; margin-top: 3px; line-height: 1.4; }
+#overlay .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+#overlay .chip { flex: 1; min-width: 120px; text-align: center; background: #0a2440; border: 2px solid #3a6ea5; border-radius: 10px; padding: 9px 6px; cursor: pointer; font-weight: 700; font-size: 14px; }
+#overlay .chip:hover, #overlay .chip.sel { border-color: #ffd23e; color: #ffd23e; }
+#overlay .btn { display: block; width: 100%; margin-top: 16px; padding: 14px; font-size: 20px; font-weight: 900; letter-spacing: 2px; color: #08233f; background: linear-gradient(180deg, #ffe066, #ffb52e); border: none; border-radius: 12px; cursor: pointer; }
+#overlay .btn:hover { filter: brightness(1.08); }
+#overlay .btn.ghost { background: #123a5e; color: #cfe4f7; font-size: 15px; padding: 10px; border: 2px solid #3a6ea5; }
+#overlay table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+#overlay td, #overlay th { padding: 5px 8px; border-bottom: 1px solid #22486b; text-align: left; }
+#overlay th { color: #ffd23e; }
+#overlay .k { color: #9fd8ff; font-size: 13px; }
+#touch { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+#stick { position: absolute; left: 60px; bottom: 70px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.4); pointer-events: auto; }
+#nub { position: absolute; left: 45px; top: 45px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,210,62,.85); }
+.tbtn { position: absolute; bottom: 90px; width: 76px; height: 76px; border-radius: 50%; background: rgba(18,58,94,.85); border: 2px solid #ffd23e; color: #ffd23e; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; pointer-events: auto; }
+#btnPass { right: 200px; } #btnShoot { right: 110px; bottom: 150px; background: rgba(178,34,34,.85); border-color: #fff; color: #fff; }
+#btnThru { right: 30px; } #btnSkill { right: 200px; bottom: 160px; }
+#hint { position: absolute; bottom: 40px; left: 0; right: 0; text-align: center; color: rgba(255,255,255,.55); font-size: 12px; z-index: 4; }

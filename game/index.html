@@ -2,37 +2,34 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Harbour Cup: Night of Legends</title>
-<style>
-  html, body { margin: 0; padding: 0; background: #0a1424; height: 100%; overflow: hidden; }
-  #wrap { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
-  canvas { width: min(100vw, 177.78vh); height: min(100vh, 56.25vw); display: block; background: #0c1a33; touch-action: none; }
-  #touch-ui { display: none; position: absolute; inset: 0; pointer-events: none; }
-  #stick { position: absolute; left: 24px; bottom: 24px; width: 120px; height: 120px; border-radius: 50%;
-    background: rgba(255,255,255,0.10); border: 2px solid rgba(255,255,255,0.35); pointer-events: auto; }
-  #stick-knob { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%;
-    background: rgba(255,210,63,0.85); }
-  .tbtn { position: absolute; bottom: 32px; width: 72px; height: 72px; border-radius: 50%; border: none;
-    font: bold 14px sans-serif; color: #0a1424; pointer-events: auto; }
-  #btn-pass { right: 180px; background: #7fc8f8; }
-  #btn-shoot { right: 96px; background: #ffd23f; }
-  #btn-skill { right: 12px; background: #f4f6f8; }
-  #btn-sub { right: 264px; bottom: 110px; width: 56px; height: 56px; background: #e4572e; color: #fff; }
-</style>
+<title>Harbour Cup — Festival of Football</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="wrap">
-  <canvas id="pitch" width="1280" height="720"></canvas>
-  <div id="touch-ui">
-    <div id="stick"><div id="stick-knob"></div></div>
-    <button class="tbtn" id="btn-pass" data-btn="pass">PASS</button>
-    <button class="tbtn" id="btn-shoot" data-btn="shoot">SHOOT</button>
-    <button class="tbtn" id="btn-skill" data-btn="skill">SKILL</button>
-    <button class="tbtn" id="btn-sub" data-btn="sub">SUB</button>
+<div id="stage">
+  <canvas id="pitch" width="1280" height="800"></canvas>
+  <div id="hud" class="hidden">
+    <div id="scorebug">
+      <span id="homeName">HAR</span><b id="homeScore">0</b><span class="dash">–</span><b id="awayScore">0</b><span id="awayName">DCK</span>
+      <span id="clock">00:00</span><span id="phase">1ST HALF</span>
+    </div>
+    <div id="momentum"><div id="momentumFill"></div><span>MOMENTUM</span></div>
+    <div id="crowdMeter"><div id="crowdFill"></div><span>CROWD</span></div>
   </div>
+  <div id="ticker"><span id="tickerText">Welcome to the Harbour Cup — Festival of Football</span></div>
+  <div id="banner" class="hidden"></div>
+  <div id="overlay"></div>
+  <div id="touch" class="hidden">
+    <div id="stick"><div id="nub"></div></div>
+    <div class="tbtn" id="btnPass">PASS</div>
+    <div class="tbtn" id="btnShoot">SHOOT</div>
+    <div class="tbtn" id="btnThru">THRU</div>
+    <div class="tbtn" id="btnSkill">SKILL</div>
+  </div>
+  <div id="hint">WASD / arrows move &nbsp;·&nbsp; SPACE pass &nbsp;·&nbsp; ENTER shoot &nbsp;·&nbsp; Q through ball &nbsp;·&nbsp; E skill move &nbsp;·&nbsp; C chip &nbsp;·&nbsp; P pause &nbsp;·&nbsp; M mute</div>
 </div>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="src/main.js"></script>
 </body>
 </html>
