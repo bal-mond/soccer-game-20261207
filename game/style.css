@@ -1,0 +1,25 @@
+body {
+  margin: 0;
+  background: #0b1026;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #f4f1de;
+}
+#wrap {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 12px;
+}
+#game {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #14213d;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+#help {
+  text-align: center;
+  font-size: 14px;
+  color: #a8dadc;
+  margin: 10px 0 0;
+}
