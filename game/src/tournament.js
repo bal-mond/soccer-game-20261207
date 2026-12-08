@@ -1,137 +1,107 @@
-// Harbour Cup tournament: a group stage (two groups of four, three group
-// matches each) followed by a semi-final and a final, then the trophy.
-// Other group results are simulated so the table feels alive.
+// The Harbour Cup tournament: two groups of four, then semi-finals and a
+// final under the lights. The player is always Harbour Rovers; the other
+// group's results are simulated from team ratings with the seeded rng.
+// A win moves the bracket on; the bracket screen shows it live.
 import { TEAMS, teamById } from './teams.js';
+import { shuffle } from './rng.js';
 
-export const STAGES = ['Group stage', 'Semi-final', 'The Final'];
-
-export function createTournament(playerTeamId, rng) {
-  const others = TEAMS.filter((t) => t.id !== playerTeamId);
-  // Shuffle the other seven teams, then split into the player's group of
-  // four and the other group of four.
-  const shuffled = [...others];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.next() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  const groupA = [teamById(playerTeamId), shuffled[0], shuffled[1], shuffled[2]];
-  const groupB = [shuffled[3], shuffled[4], shuffled[5], shuffled[6]];
-  const table = {};
-  for (const t of [...groupA, ...groupB]) {
-    table[t.id] = { id: t.id, played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 };
-  }
+export function makeTournament(rng) {
+  const others = shuffle(rng, TEAMS.filter((t) => t.id !== 'rovers'));
+  const groupA = [teamById('rovers'), others[0], others[1], others[2]];
+  const groupB = [others[3], others[4], others[5], others[6]];
+  const table = (group) => group.map((t) => ({ team: t, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }));
   return {
-    playerTeamId,
-    groupA: groupA.map((t) => t.id),
-    groupB: groupB.map((t) => t.id),
-    table,
-    groupRound: 0, // 0..2 group matches played by the player
-    stage: 'group', // group | semi | final | champion | out
-    semiOpponent: null,
-    finalOpponent: null,
-    results: [], // { stage, home, away, homeGoals, awayGoals }
+    groups: [table(groupA), table(groupB)],
+    fixtures: [], // {group, home, away, played, hs, as}
+    semis: [null, null], // {home, away, hs, as, played}
+    final: null,
     champion: null,
-    playerOut: false,
+    stage: 'group', // group | semi | final | done
+    playerRound: 0,
+    buildFixtures(rng2) {
+      for (let g = 0; g < 2; g++) {
+        const ids = this.groups[g].map((r) => r.team.id);
+        const pairs = [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]];
+        for (const [a, b] of pairs) {
+          this.fixtures.push({ group: g, home: ids[a], away: ids[b], played: false, hs: 0, as: 0 });
+        }
+      }
+    },
   };
 }
 
-export function playerGroupOpponents(t) {
-  const group = t.groupA.includes(t.playerTeamId) ? t.groupA : t.groupB;
-  return group.filter((id) => id !== t.playerTeamId);
+// Simulate a match between two teams from their ratings (3-4 goals a game
+// on average for a 5-a-side cup tie).
+export function simulateResult(home, away, rng) {
+  const diff = (home.rating - away.rating) / 14;
+  const hs = Math.max(0, Math.round(1.6 + diff + rng() * 2.2));
+  const as = Math.max(0, Math.round(1.6 - diff + rng() * 2.2));
+  return { hs, as };
 }
 
-export function nextGroupOpponent(t) {
-  const opps = playerGroupOpponents(t);
-  return opps[t.groupRound] || null;
+function applyResult(tournament, group, homeId, awayId, hs, as) {
+  const rows = tournament.groups[group];
+  const h = rows.find((r) => r.team.id === homeId);
+  const a = rows.find((r) => r.team.id === awayId);
+  h.p++; a.p++; h.gf += hs; h.ga += as; a.gf += as; a.ga += hs;
+  if (hs > as) { h.w++; a.l++; h.pts += 3; }
+  else if (as > hs) { a.w++; h.l++; a.pts += 3; }
+  else { h.d++; a.d++; h.pts++; a.pts++; }
 }
 
-export function currentStageLabel(t) {
-  if (t.stage === 'group') return `Group stage — match ${t.groupRound + 1} of 3`;
-  if (t.stage === 'semi') return 'Semi-final';
-  if (t.stage === 'final') return 'The Final';
-  if (t.stage === 'champion') return 'Champions';
-  return 'Harbour Cup';
-}
-
-function record(table, homeId, awayId, homeGoals, awayGoals) {
-  const h = table[homeId];
-  const a = table[awayId];
-  h.played++; a.played++;
-  h.gf += homeGoals; h.ga += awayGoals;
-  a.gf += awayGoals; a.ga += homeGoals;
-  if (homeGoals > awayGoals) { h.won++; a.lost++; h.points += 3; }
-  else if (homeGoals < awayGoals) { a.won++; h.lost++; a.points += 3; }
-  else { h.drawn++; a.drawn++; h.points += 1; a.points += 1; }
-}
-
-function simulateScore(rng, attackA, attackB) {
-  const goalsA = Math.max(0, Math.round(rng.range(0, 2.4) + (attackA - attackB) * 0.02));
-  const goalsB = Math.max(0, Math.round(rng.range(0, 2.4) + (attackB - attackA) * 0.02));
-  return [Math.min(goalsA, 5), Math.min(goalsB, 5)];
-}
-
-// Record the player's group result, simulate the other group games of this
-// round, and move the tournament on (semi-final pairings or elimination).
-export function recordGroupResult(t, playerGoals, oppGoals, rng) {
-  const oppId = nextGroupOpponent(t);
-  t.results.push({ stage: 'group', home: t.playerTeamId, away: oppId, homeGoals: playerGoals, awayGoals: oppGoals });
-  record(t.table, t.playerTeamId, oppId, playerGoals, oppGoals);
-  // Simulate the other two group games of this round in both groups.
-  const groups = [t.groupA, t.groupB];
-  for (const g of groups) {
-    const pairings = [[g[0], g[1]], [g[2], g[3]]];
-    for (const [h, a] of pairings) {
-      if (h === t.playerTeamId || a === t.playerTeamId) continue;
-      if (t.table[h].played > t.groupRound) continue;
-      const [hg, ag] = simulateScore(rng, teamById(h).attack, teamById(a).attack);
-      t.results.push({ stage: 'group', home: h, away: a, homeGoals: hg, awayGoals: ag });
-      record(t.table, h, a, hg, ag);
-    }
+// Record a played fixture. Non-player fixtures in the same round are
+// simulated so the table stays honest.
+export function recordFixture(tournament, fixture, hs, as, rng) {
+  fixture.played = true; fixture.hs = hs; fixture.as = as;
+  applyResult(tournament, fixture.group, fixture.home, fixture.away, hs, as);
+  // Simulate the other fixture of this round (same group, same round).
+  const round = Math.floor(tournament.fixtures.indexOf(fixture) / 2);
+  for (const f of tournament.fixtures) {
+    if (f.played || f.group !== fixture.group) continue;
+    if (Math.floor(tournament.fixtures.indexOf(f) / 2) !== round) continue;
+    const r = simulateResult(teamById(f.home), teamById(f.away), rng);
+    f.played = true; f.hs = r.hs; f.as = r.as;
+    applyResult(tournament, f.group, f.home, f.away, r.hs, r.as);
   }
-  t.groupRound++;
-  if (t.groupRound >= 3) {
-    const standings = groupStandings(t, t.groupA.includes(t.playerTeamId) ? t.groupA : t.groupB);
-    const qualified = standings[0].id === t.playerTeamId || standings[1].id === t.playerTeamId;
-    if (!qualified) {
-      t.stage = 'out';
-      t.playerOut = true;
-      return;
-    }
-    const otherGroup = t.groupA.includes(t.playerTeamId) ? t.groupB : t.groupA;
-    const otherStandings = groupStandings(t, otherGroup);
-    const playerRank = standings.findIndex((s) => s.id === t.playerTeamId);
-    // Winner plays the other group's runner-up, runner-up plays its winner.
-    t.semiOpponent = playerRank === 0 ? otherStandings[1].id : otherStandings[0].id;
-    t.stage = 'semi';
-  }
+  tournament.playerRound++;
 }
 
-export function groupStandings(t, groupIds) {
-  return groupIds
-    .map((id) => t.table[id])
-    .sort((a, b) => (b.points - a.points) || ((b.gf - b.ga) - (a.gf - a.ga)) || (b.gf - a.gf));
+// Standings sorted by points, then goal difference, then goals scored.
+export function standings(rows) {
+  return rows.slice().sort((a, b) =>
+    (b.pts - a.pts) || ((b.gf - b.ga) - (a.gf - a.ga)) || (b.gf - a.gf));
 }
 
-export function recordKnockoutResult(t, playerGoals, oppGoals, shootoutWon) {
-  const oppId = t.stage === 'semi' ? t.semiOpponent : t.finalOpponent;
-  t.results.push({ stage: t.stage, home: t.playerTeamId, away: oppId, homeGoals: playerGoals, awayGoals: oppGoals, shootoutWon: shootoutWon || false });
-  const playerWon = playerGoals > oppGoals || (playerGoals === oppGoals && shootoutWon);
-  if (!playerWon) {
-    t.stage = 'out';
-    t.playerOut = true;
-    return;
-  }
-  if (t.stage === 'semi') {
-    // The other semi-final is simulated to pick the final opponent.
-    const otherGroup = t.groupA.includes(t.playerTeamId) ? t.groupB : t.groupA;
-    const otherStandings = groupStandings(t, otherGroup);
-    const semiLoser = t.semiOpponent;
-    const candidates = otherStandings.filter((s) => s.id !== semiLoser);
-    // Final opponent: the best remaining side from the other group.
-    t.finalOpponent = candidates[0].id;
-    t.stage = 'final';
-  } else {
-    t.stage = 'champion';
-    t.champion = t.playerTeamId;
-  }
+export function groupDone(tournament, g) {
+  return tournament.fixtures.filter((f) => f.group === g).every((f) => f.played);
+}
+
+export function nextPlayerFixture(tournament) {
+  return tournament.fixtures.find((f) => !f.played && (f.home === 'rovers' || f.away === 'rovers'));
+}
+
+// After the groups, seed the semi-finals: group winners play the other
+// group's runners-up.
+export function seedKnockout(tournament) {
+  const a = standings(tournament.groups[0]);
+  const b = standings(tournament.groups[1]);
+  tournament.semis = [
+    { home: a[0].team.id, away: b[1].team.id, hs: 0, as: 0, played: false },
+    { home: b[0].team.id, away: a[1].team.id, hs: 0, as: 0, played: false },
+  ];
+  tournament.stage = 'semi';
+}
+
+// Simulate a semi the player is not in; the player's semi is played live.
+export function simulateOtherSemi(tournament, index, rng) {
+  const s = tournament.semis[index];
+  if (s.played) return;
+  let r = simulateResult(teamById(s.home), teamById(s.away), rng);
+  let guard = 0;
+  while (r.hs === r.as && guard++ < 20) r = simulateResult(teamById(s.home), teamById(s.away), rng);
+  s.hs = r.hs; s.as = r.as; s.played = true;
+}
+
+export function semiWinners(tournament) {
+  return tournament.semis.map((s) => (s.hs > s.as ? s.home : s.away));
 }

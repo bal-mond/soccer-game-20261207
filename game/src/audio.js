@@ -1,120 +1,106 @@
-// Synthesised sound for Harbour Cup: every sound is built with WebAudio
-// oscillators and filtered noise, so the game ships no audio files at all.
-export function createSoundEngine() {
-  let ctx = null;
-  let muted = false;
-  let crowdGain = null;
-  let crowdLevel = 0.12;
-  let crowdTarget = 0.12;
+// Synthesised WebAudio sounds only: no audio files, nothing loaded.
+// Kick thump, whistle, crowd cheer (filtered noise), drum beat, chant
+// (a little detuned saw pad that swells), goal horn and click blips.
+export class SoundBank {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.chantNodes = null;
+    this.master = null;
+  }
 
-  function ensure() {
-    if (ctx) return ctx;
+  ensure() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
-    // Looping crowd bed: filtered noise whose gain swells after goals.
-    const len = ctx.sampleRate * 2;
-    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 420;
-    filter.Q.value = 0.6;
-    crowdGain = ctx.createGain();
-    crowdGain.gain.value = crowdLevel;
-    source.connect(filter);
-    filter.connect(crowdGain);
-    crowdGain.connect(ctx.destination);
-    source.start();
-    return ctx;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.5;
+    this.master.connect(this.ctx.destination);
   }
 
-  function tone(freq, dur, type, vol, slideTo) {
-    if (muted) return;
-    const c = ensure();
-    if (!c) return;
-    const osc = c.createOscillator();
-    const gain = c.createGain();
-    osc.type = type || 'sine';
-    osc.frequency.setValueAtTime(freq, c.currentTime);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, c.currentTime + dur);
-    gain.gain.setValueAtTime(vol || 0.15, c.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
-    osc.connect(gain);
-    gain.connect(c.destination);
-    osc.start();
-    osc.stop(c.currentTime + dur + 0.02);
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.value = m ? 0 : 0.5;
+    if (m) this.stopChant();
   }
 
-  function thump() {
-    if (muted) return;
-    const c = ensure();
-    if (!c) return;
-    const osc = c.createOscillator();
-    const gain = c.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(160, c.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(55, c.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.5, c.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.14);
-    osc.connect(gain);
-    gain.connect(c.destination);
-    osc.start();
-    osc.stop(c.currentTime + 0.16);
+  tone(freq, dur, type, vol, slideTo) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol || 0.2, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.02);
   }
 
-  return {
-    unlock() {
-      ensure();
-    },
-    setMuted(m) {
-      muted = m;
-      if (crowdGain) crowdGain.gain.value = m ? 0 : crowdLevel;
-    },
-    isMuted() {
-      return muted;
-    },
-    kick(power) {
-      thump();
-      tone(220 + power * 160, 0.08, 'triangle', 0.12);
-    },
-    pass() {
-      tone(520, 0.06, 'triangle', 0.09, 640);
-    },
-    whistle(times) {
-      for (let i = 0; i < (times || 1); i++) {
-        setTimeout(() => tone(2350, 0.28, 'square', 0.07), i * 320);
-      }
-    },
-    goalCheer() {
-      if (muted) return;
-      ensure();
-      crowdTarget = 0.85;
-      tone(523, 0.5, 'sine', 0.12);
-      tone(659, 0.5, 'sine', 0.12);
-      tone(784, 0.7, 'sine', 0.14);
-    },
-    save() {
-      tone(880, 0.12, 'sine', 0.12, 440);
-    },
-    post() {
-      tone(190, 0.3, 'square', 0.18, 120);
-    },
-    crowdSwell(amount) {
-      crowdTarget = Math.min(0.9, Math.max(0.1, crowdTarget + amount));
-    },
-    setCrowdTarget(v) {
-      crowdTarget = v;
-    },
-    update(dt) {
-      if (!ctx || !crowdGain) return;
-      crowdLevel += (crowdTarget - crowdLevel) * Math.min(1, dt * 1.5);
-      crowdTarget += (0.12 - crowdTarget) * Math.min(1, dt * 0.25);
-      crowdGain.gain.value = muted ? 0 : crowdLevel;
-    },
-  };
+  noise(dur, vol, filterFreq) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = filterFreq || 900; f.Q.value = 0.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol || 0.3, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t);
+  }
+
+  kick(power) { this.tone(150, 0.09, 'sine', 0.35, 55); this.noise(0.06, 0.12, 500); }
+  pass() { this.tone(220, 0.06, 'triangle', 0.16, 160); }
+  bounce() { this.tone(110, 0.05, 'sine', 0.12, 70); }
+  post() { this.tone(620, 0.22, 'square', 0.1, 420); }
+  whistle(long) {
+    this.tone(2350, long ? 0.7 : 0.22, 'square', 0.09);
+    if (long) setTimeout(() => this.tone(2350, 0.5, 'square', 0.09), 180);
+  }
+  cheer() { this.noise(1.4, 0.5, 1100); this.tone(392, 0.5, 'sawtooth', 0.05, 523); }
+  groan() { this.noise(0.9, 0.25, 500); }
+  horn() { this.tone(220, 0.9, 'sawtooth', 0.16, 220); this.tone(277, 0.9, 'sawtooth', 0.12, 277); }
+  click() { this.tone(660, 0.05, 'triangle', 0.12); }
+  sub() { this.tone(523, 0.12, 'triangle', 0.16); this.tone(784, 0.18, 'triangle', 0.16); }
+  drum() { this.tone(95, 0.14, 'sine', 0.3, 45); }
+
+  // A low crowd chant that swells under play: two detuned saws through a
+  // slow filter, started once and kept quiet until a goal or a big moment.
+  startChant() {
+    if (!this.ctx || this.muted || this.chantNodes) return;
+    const o1 = this.ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 110;
+    const o2 = this.ctx.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = 110.7;
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    const g = this.ctx.createGain(); g.gain.value = 0.0;
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(this.master);
+    o1.start(); o2.start();
+    g.gain.linearRampToValueAtTime(0.035, this.ctx.currentTime + 2);
+    this.chantNodes = { o1, o2, g };
+  }
+
+  chantSwell() {
+    if (!this.chantNodes || !this.ctx) return;
+    const g = this.chantNodes.g;
+    g.gain.cancelScheduledValues(this.ctx.currentTime);
+    g.gain.setValueAtTime(g.gain.value, this.ctx.currentTime);
+    g.gain.linearRampToValueAtTime(0.09, this.ctx.currentTime + 0.4);
+    g.gain.linearRampToValueAtTime(0.035, this.ctx.currentTime + 2.2);
+  }
+
+  stopChant() {
+    if (!this.chantNodes || !this.ctx) return;
+    const n = this.chantNodes; this.chantNodes = null;
+    try { n.g.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.3); n.o1.stop(this.ctx.currentTime + 0.4); n.o2.stop(this.ctx.currentTime + 0.4); } catch (e) { /* already stopped */ }
+  }
 }

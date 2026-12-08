@@ -1,95 +1,63 @@
-// Ball and player physics for Harbour Cup: top-down 2D, the ball carries a
-// height (z) for chips and shots that rise, players are circles with
-// momentum, and tackles are shoulder-to-shoulder contests.
-export const PITCH = { w: 1080, h: 680, goalW: 190, goalDepth: 34 };
-
-export function clamp(v, min, max) {
-  return v < min ? min : v > max ? max : v;
-}
-
-export function dist(ax, ay, bx, by) {
-  return Math.hypot(ax - bx, ay - by);
-}
+// Ball physics for Harbour Cup. The ball has a height (z) so shots rise
+// and drop, and the pitch friction changes with the weather: a rainy pitch
+// is slick, the ball slides further and spray kicks up on hard kicks.
+export const PITCH_W = 1050;
+export const PITCH_H = 680;
+export const GOAL_HALF = 78; // half the goal mouth, in pitch units
+export const GOAL_DEPTH = 26;
 
 export function makeBall() {
-  return { x: PITCH.w / 2, y: PITCH.h / 2, z: 0, vz: 0, vx: 0, vy: 0, lastTouch: null, spin: 0 };
+  return { x: PITCH_W / 2, y: PITCH_H / 2, z: 0, vx: 0, vy: 0, vz: 0, owner: null, lastTouch: null };
 }
 
-export function makePlayer(team, index, x, y, squadEntry) {
-  return {
-    team, index, x, y, vx: 0, vy: 0,
-    homeX: x, homeY: y,
-    facing: team === 0 ? 0 : Math.PI,
-    speed: 0,
-    stamina: 100,
-    number: squadEntry.number,
-    name: squadEntry.name,
-    role: squadEntry.role,
-    pace: squadEntry.pace,
-    hasBall: false,
-    tackleCooldown: 0,
-    diveT: 0, diveX: 0, diveY: 0,
-    celebrate: 0,
-  };
+// Friction per second: dry 0.90^dt-ish via exponential damping, rain slicker.
+export function frictionFor(weather) {
+  if (weather === 'rain') return 0.55; // slick: loses speed slowly
+  if (weather === 'dusk') return 0.72;
+  return 0.8;
 }
 
-export function updateBall(ball, dt) {
+export function stepBall(ball, dt, weather) {
+  const f = Math.exp(-frictionFor(weather) * dt);
+  ball.vx *= f; ball.vy *= f;
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
-  ball.z += ball.vz * dt;
-  if (ball.z > 0) {
-    ball.vz -= 520 * dt;
-    if (ball.z <= 0) {
-      ball.z = 0;
-      ball.vz = 0;
-      ball.vx *= 0.55;
-      ball.vy *= 0.55;
-    }
+  // Height: gravity pulls the ball back down.
+  if (ball.z > 0 || ball.vz !== 0) {
+    ball.vz -= 620 * dt;
+    ball.z += ball.vz * dt;
+    if (ball.z <= 0) { ball.z = 0; ball.vz = 0; }
   }
-  const friction = ball.z > 0 ? 0.35 : 1.35;
-  ball.vx -= ball.vx * friction * dt;
-  ball.vy -= ball.vy * friction * dt;
-  if (Math.abs(ball.vx) < 4) ball.vx = 0;
-  if (Math.abs(ball.vy) < 4) ball.vy = 0;
-  ball.spin += Math.hypot(ball.vx, ball.vy) * dt * 0.02;
-}
-
-export function updatePlayer(p, tx, ty, dt, maxSpeed) {
-  const dx = tx - p.x;
-  const dy = ty - p.y;
-  const d = Math.hypot(dx, dy);
-  const sprinting = p.sprinting && p.stamina > 2;
-  const speed = maxSpeed * (sprinting ? 1.45 : 1) * (0.75 + p.pace / 400);
-  if (d > 4) {
-    p.vx += (dx / d) * 900 * dt;
-    p.vy += (dy / d) * 900 * dt;
-    p.facing = Math.atan2(dy, dx);
+  // Side walls: the ball stays in play off the touchlines (5-a-side boards).
+  if (ball.y < 14) { ball.y = 14; ball.vy = Math.abs(ball.vy) * 0.55; }
+  if (ball.y > PITCH_H - 14) { ball.y = PITCH_H - 14; ball.vy = -Math.abs(ball.vy) * 0.55; }
+  // Goal-line ends: posts and net. Returns 'goal-left' / 'goal-right' /
+  // 'post' / 'behind' so the match engine can react.
+  const cy = PITCH_H / 2;
+  if (ball.x < 16) {
+    if (Math.abs(ball.y - cy) < GOAL_HALF && ball.z < 46) return 'goal-left';
+    ball.x = 16; ball.vx = Math.abs(ball.vx) * 0.5;
+    return Math.abs(ball.y - cy) < GOAL_HALF + 14 ? 'post' : 'behind-left';
   }
-  const v = Math.hypot(p.vx, p.vy);
-  if (v > speed) {
-    p.vx = (p.vx / v) * speed;
-    p.vy = (p.vy / v) * speed;
+  if (ball.x > PITCH_W - 16) {
+    if (Math.abs(ball.y - cy) < GOAL_HALF && ball.z < 46) return 'goal-right';
+    ball.x = PITCH_W - 16; ball.vx = -Math.abs(ball.vx) * 0.5;
+    return Math.abs(ball.y - cy) < GOAL_HALF + 14 ? 'post' : 'behind-right';
   }
-  p.x += p.vx * dt;
-  p.y += p.vy * dt;
-  p.vx *= Math.pow(0.12, dt);
-  p.vy *= Math.pow(0.12, dt);
-  p.x = clamp(p.x, 14, PITCH.w - 14);
-  p.y = clamp(p.y, 14, PITCH.h - 14);
-  if (sprinting) p.stamina = Math.max(0, p.stamina - 26 * dt);
-  else p.stamina = Math.min(100, p.stamina + 9 * dt);
-  if (p.tackleCooldown > 0) p.tackleCooldown -= dt;
-  if (p.diveT > 0) p.diveT -= dt;
-  if (p.celebrate > 0) p.celebrate -= dt;
-}
-
-export function ballOutStatus(ball) {
-  const goalTop = (PITCH.h - PITCH.goalW) / 2;
-  const goalBottom = (PITCH.h + PITCH.goalW) / 2;
-  const inMouth = ball.y > goalTop && ball.y < goalBottom;
-  if (ball.x < -6) return inMouth ? 'goal-left' : 'goal-kick-left';
-  if (ball.x > PITCH.w + 6) return inMouth ? 'goal-right' : 'goal-kick-right';
-  if (ball.y < -6) return 'throw-top';
-  if (ball.y > PITCH.h + 6) return 'throw-bottom';
   return null;
+}
+
+// Kick the ball from (x, y) toward (tx, ty) with power and lift.
+export function kick(ball, x, y, tx, ty, power, lift) {
+  const dx = tx - x, dy = ty - y;
+  const d = Math.hypot(dx, dy) || 1;
+  ball.vx = (dx / d) * power;
+  ball.vy = (dy / d) * power;
+  ball.vz = lift || 0;
+  ball.owner = null;
+}
+
+// Distance from a point to the ball, counting height loosely.
+export function distToBall(p, ball) {
+  return Math.hypot(p.x - ball.x, p.y - ball.y);
 }

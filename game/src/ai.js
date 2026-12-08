@@ -1,125 +1,148 @@
-// Opponent and teammate intelligence for Harbour Cup. Three difficulty
-// tiers change how fast the AI presses, how well it passes, and — most
-// visibly — how the keeper behaves: Amateur keepers stay rooted, Pro
-// keepers dive, Legend keepers dive early and parry shots wide.
-import { PITCH, clamp, dist } from './physics.js';
+// Player AI: chasing, support runs, shooting decisions, and the keeper.
+// Keepers position themselves by the shooter's angle to the goal mouth and
+// dive with a parry: a saved shot rebounds loose instead of being caught.
+import { PITCH_W, PITCH_H, GOAL_HALF, distToBall } from './physics.js';
 
-export const DIFFICULTY = {
-  amateur: { label: 'Amateur', press: 0.55, passError: 90, shootError: 70, keeperReach: 60, keeperDive: 0.25, keeperParry: 0.1, speed: 0.88 },
-  pro: { label: 'Pro', press: 0.8, passError: 55, shootError: 45, keeperReach: 95, keeperDive: 0.6, keeperParry: 0.35, speed: 1.0 },
-  legend: { label: 'Legend', press: 1.0, passError: 30, shootError: 28, keeperReach: 130, keeperDive: 0.9, keeperParry: 0.6, speed: 1.12 },
-};
-
-// Formation home spots for a 5-a-side side. side 0 attacks right, side 1 attacks left.
-export function formationSpots(side) {
-  const dir = side === 0 ? 1 : -1;
-  const cx = PITCH.w / 2;
-  const cy = PITCH.h / 2;
-  return [
-    { x: cx - dir * (PITCH.w / 2 - 46), y: cy },
-    { x: cx - dir * 300, y: cy - 150 },
-    { x: cx - dir * 300, y: cy + 150 },
-    { x: cx - dir * 90, y: cy - 110 },
-    { x: cx - dir * 60, y: cy + 120 },
-  ];
+// Effective speed: base pace scaled by stamina. A tired player (stamina
+// under 40) loses up to a third of their pace.
+export function effectiveSpeed(p) {
+  const tired = p.stamina < 40 ? 0.67 + (p.stamina / 40) * 0.33 : 1;
+  return (150 + p.pace * 1.15) * tired;
 }
 
-// Where a player should stand when their team has the ball.
-export function attackingSpot(p, ball, side) {
-  const dir = side === 0 ? 1 : -1;
-  const spread = (p.index - 2) * 130;
-  const push = clamp((ball.x - PITCH.w / 2) * 0.35, -160, 160) * dir;
+function moveToward(p, tx, ty, dt, speedScale) {
+  const dx = tx - p.x, dy = ty - p.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 4) return;
+  const sp = effectiveSpeed(p) * (speedScale || 1);
+  p.vx = (dx / d) * sp; p.vy = (dy / d) * sp;
+  p.x += p.vx * dt; p.y += p.vy * dt;
+}
+
+function clampToPitch(p) {
+  p.x = Math.max(24, Math.min(PITCH_W - 24, p.x));
+  p.y = Math.max(24, Math.min(PITCH_H - 24, p.y));
+}
+
+// The keeper's home position: on the line between the ball and the centre
+// of the goal, pulled a few units out, so the angle the shooter sees is
+// always partly covered. The keeper also shuffles side to side.
+export function keeperHome(keeper, ball, rng, t) {
+  const goalX = keeper.side === 0 ? 18 : PITCH_W - 18;
+  const cy = PITCH_H / 2;
+  const dx = goalX - ball.x, dy = cy - ball.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const out = Math.min(46, d * 0.14);
+  const shuffle = Math.sin(t * 1.7 + keeper.index * 2.1) * 14;
   return {
-    x: clamp(p.homeX + push + dir * 90, 40, PITCH.w - 40),
-    y: clamp(p.homeY + spread * 0.5 + (ball.y - PITCH.h / 2) * 0.25, 60, PITCH.h - 60),
+    x: goalX + (keeper.side === 0 ? out : -out) * (dx / d),
+    y: cy + (dy / d) * out * 0.5 + shuffle,
   };
 }
 
-// Decide what an AI-controlled player does this tick. Returns a target
-// point plus an optional action: 'pass', 'through', 'shoot' or 'chip'.
-export function decideAiPlayer(p, ball, mates, foes, tier, rng, hasBall) {
-  const cfg = DIFFICULTY[tier];
-  const dir = p.team === 0 ? 1 : -1;
-  const goalX = p.team === 0 ? PITCH.w : 0;
-  const goalY = PITCH.h / 2;
-  const dBall = dist(p.x, p.y, ball.x, ball.y);
-
-  if (p.role === 'GK') return decideKeeper(p, ball, cfg, rng);
-
-  if (hasBall) {
-    const dGoal = dist(p.x, p.y, goalX, goalY);
-    // Shoot when close and roughly facing the goal.
-    if (dGoal < 300 && rng.next() < 0.02 + (300 - dGoal) * 0.00008) {
-      return { x: p.x, y: p.y, action: rng.chance(0.25) ? 'chip' : 'shoot' };
-    }
-    // Through-ball when a mate is ahead and a lane is open.
-    const ahead = mates.filter((m) => m !== p && m.role !== 'GK' && (m.x - p.x) * dir > 60);
-    if (ahead.length && rng.next() < 0.012) {
-      return { x: p.x, y: p.y, action: 'through', target: ahead[0] };
-    }
-    // Pass when pressed hard.
-    const nearestFoe = Math.min(...foes.map((f) => dist(p.x, p.y, f.x, f.y)));
-    if (nearestFoe < 55 && rng.next() < 0.05) {
-      const open = mates.filter((m) => m !== p && m.role !== 'GK');
-      if (open.length) return { x: p.x, y: p.y, action: 'pass', target: open[Math.floor(rng.next() * open.length)] };
-    }
-    // Otherwise dribble toward the goal with a little weave.
-    const weave = Math.sin(Date.now() / 700 + p.index * 2) * 60;
-    return { x: p.x + dir * 160, y: clamp(goalY + weave * 0.4 + (p.y - goalY) * 0.3, 60, PITCH.h - 60) };
+// Keeper dive: pick a dive target near the ball's crossing point, with a
+// chance to read the shot wrong (mind games). Returns true if the keeper
+// gets a touch: a parry sends the ball back out, a clean catch holds it.
+export function keeperDive(keeper, ball, rng, shotQuality) {
+  const goalX = keeper.side === 0 ? 18 : PITCH_W - 18;
+  const reach = 96 + keeper.pace * 0.35;
+  const crossingY = ball.y + (ball.vy / (ball.vx || 1)) * (goalX - ball.x);
+  const readWrong = rng() < 0.22; // keeper guesses the wrong corner
+  const targetY = readWrong
+    ? crossingY + (rng() < 0.5 ? -1 : 1) * (GOAL_HALF + 40)
+    : crossingY + (rng() - 0.5) * 26;
+  const dist = Math.abs(targetY - keeper.y);
+  const saveChance = Math.max(0.12, Math.min(0.82, 0.75 - dist / (reach * 2) - shotQuality * 0.25));
+  keeper.diving = 0.45;
+  keeper.diveX = goalX;
+  keeper.diveY = targetY;
+  keeper.y = targetY;
+  if (rng() < saveChance) {
+    // Parry: ball rebounds out at a random angle instead of going in.
+    const dir = keeper.side === 0 ? 1 : -1;
+    ball.vx = dir * (140 + rng() * 160);
+    ball.vy = (rng() - 0.5) * 320;
+    ball.vz = 60 + rng() * 120;
+    ball.x = goalX + dir * 30;
+    ball.owner = null;
+    return 'parry';
   }
-
-  // Off the ball: chase when closest, otherwise hold shape.
-  const closest = mates.filter((m) => m.role !== 'GK').reduce((best, m) => (dist(m.x, m.y, ball.x, ball.y) < dist(best.x, best.y, ball.x, ball.y) ? m : best), mates[0]);
-  if (closest === p && dBall < 420 * cfg.press) {
-    return { x: ball.x, y: ball.y };
-  }
-  if (ball.lastTouch !== null && ball.lastTouch !== p.team) {
-    // Opponent has it: press in pairs, others drop.
-    if (dBall < 260 * cfg.press) return { x: ball.x, y: ball.y };
-  }
-  const spot = attackingSpot(p, ball, p.team);
-  return { x: spot.x, y: spot.y };
+  return 'beaten';
 }
 
-function decideKeeper(p, ball, cfg, rng) {
-  const goalX = p.team === 0 ? 26 : PITCH.w - 26;
-  const goalTop = (PITCH.h - PITCH.goalW) / 2;
-  const goalBottom = (PITCH.h + PITCH.goalW) / 2;
-  const ballComing = p.team === 0 ? ball.vx < -120 : ball.vx > 120;
-  const ballNear = dist(p.x, p.y, ball.x, ball.y) < 340;
-  if (ballComing && ballNear && rng.next() < cfg.keeperDive * 0.35) {
-    // Dive toward the ball's line: the higher the tier, the earlier and further.
-    const diveY = clamp(ball.y + ball.vy * 0.35, goalTop - 20, goalBottom + 20);
-    return { x: goalX, y: diveY, dive: true };
+// Decide what an AI-controlled outfield player does this tick.
+export function aiOutfield(p, match, dt, rng) {
+  const ball = match.ball;
+  const myGoalX = p.side === 0 ? 18 : PITCH_W - 18;
+  const oppGoalX = p.side === 0 ? PITCH_W - 18 : 18;
+  const cy = PITCH_H / 2;
+  const dBall = distToBall(p, ball);
+  const myTeamHasBall = ball.owner && ball.owner.side === p.side;
+  const iAmClosest = match.closestToBall(p.side) === p;
+
+  // Sprint drains stamina; AI sprints only when chasing a loose ball.
+  p.sprinting = !myTeamHasBall && iAmClosest && dBall < 260 && p.stamina > 25;
+  if (p.sprinting) p.stamina = Math.max(0, p.stamina - dt * 9);
+  else p.stamina = Math.min(100, p.stamina + dt * 1.6);
+
+  if (ball.owner === p) {
+    // I have the ball: dribble upfield, shoot when close, pass when pressed.
+    const goalDist = Math.hypot(oppGoalX - p.x, cy - p.y);
+    const nearestFoe = match.nearestOpponent(p);
+    if (goalDist < 300 && (p.shot > 70 || rng() < 0.02)) {
+      match.shoot(p, oppGoalX + (rng() - 0.5) * 40, cy + (rng() - 0.5) * GOAL_HALF * 1.4);
+      return;
+    }
+    if (nearestFoe && nearestFoe.d < 46 && rng() < 0.06) {
+      match.pass(p);
+      return;
+    }
+    // Dribble: toward the goal, veering away from the nearest opponent.
+    let tx = oppGoalX, ty = cy + (p.homeY - cy) * 0.4;
+    if (nearestFoe && nearestFoe.d < 90) {
+      ty += (p.y < nearestFoe.p.y ? -70 : 70);
+    }
+    moveToward(p, tx, ty, dt, 0.82);
+  } else if (!ball.owner && iAmClosest) {
+    // Loose ball: chase it.
+    moveToward(p, ball.x, ball.y, dt, p.sprinting ? 1.18 : 1);
+  } else if (myTeamHasBall) {
+    // Support run: push upfield into space ahead of the carrier.
+    const carrier = ball.owner;
+    const aheadX = carrier.x + (p.side === 0 ? 130 : -130) * (0.5 + p.index * 0.18);
+    const laneY = p.homeY + (carrier.y - p.homeY) * 0.25;
+    moveToward(p, aheadX, laneY, dt, 0.7);
+  } else {
+    // Defending: drop between the ball and our goal, press when close.
+    const gx = myGoalX + (p.side === 0 ? 60 : -60);
+    const t = 0.35 + p.index * 0.12;
+    const hx = gx + (ball.x - gx) * t;
+    const hy = PITCH_H / 2 + (ball.y - PITCH_H / 2) * t;
+    moveToward(p, hx, hy, dt, dBall < 130 ? 1.05 : 0.7);
   }
-  // Shuffle along the goal line, tracking the ball.
-  const trackY = clamp(ball.y, goalTop + 10, goalBottom - 10);
-  const homeY = PITCH.h / 2 + (trackY - PITCH.h / 2) * 0.45;
-  return { x: goalX, y: homeY };
+  clampToPitch(p);
 }
 
-// Keeper save resolution when a shot is on target: tier decides reach,
-// dive and parry. Returns 'goal', 'save' or 'parry'.
-export function keeperSaveOutcome(tier, shotSpeed, shotY, keeperY, rng) {
-  const cfg = DIFFICULTY[tier];
-  const reach = cfg.keeperReach + (shotSpeed > 700 ? -25 : 0);
-  const gap = Math.abs(shotY - keeperY);
-  if (gap > reach) return 'goal';
-  const roll = rng.next();
-  if (roll < cfg.keeperParry) return 'parry';
-  if (roll < cfg.keeperParry + cfg.keeperDive * 0.5) return 'save';
-  return 'goal';
-}
-
-// Pick a pass target: the mate most open in the direction the passer faces.
-export function pickPassTarget(passer, mates, ball, rng) {
-  const open = mates.filter((m) => m !== passer && m.role !== 'GK');
-  if (!open.length) return null;
-  const scored = open.map((m) => {
-    const d = dist(passer.x, passer.y, m.x, m.y);
-    const forward = m.team === 0 ? m.x - passer.x : passer.x - m.x;
-    return { m, score: forward * 1.2 - d * 0.4 + rng.next() * 40 };
-  });
-  scored.sort((a, b) => b.score - a.score);
-  return scored[0].m;
+// Keeper AI each tick: hold the angle, react to a shot with a dive.
+export function aiKeeper(keeper, match, dt, rng, t) {
+  const ball = match.ball;
+  if (keeper.diving > 0) {
+    keeper.diving -= dt;
+    return;
+  }
+  const home = keeperHome(keeper, ball, rng, t);
+  const d = Math.hypot(home.x - keeper.x, home.y - keeper.y);
+  if (d > 3) {
+    const sp = 190;
+    keeper.x += ((home.x - keeper.x) / d) * sp * dt;
+    keeper.y += ((home.y - keeper.y) / d) * sp * dt;
+  }
+  // A shot on target toward this keeper: dive for it.
+  const towardMe = keeper.side === 0 ? ball.vx < -260 : ball.vx > 260;
+  const onTarget = Math.abs(ball.y - PITCH_H / 2) < GOAL_HALF + 60;
+  const close = keeper.side === 0 ? ball.x < 320 : ball.x > PITCH_W - 320;
+  if (towardMe && onTarget && close && ball.z < 60) {
+    keeperDive(keeper, ball, rng, 0.4);
+    match.onKeeperSave(keeper);
+  }
 }
