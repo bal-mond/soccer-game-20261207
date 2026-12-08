@@ -1,1 +1,1 @@
-[{"name":"1-shootout.jpg","query":"?shot=shootout&seed=7"},{"name":"2-rain.jpg","query":"?shot=rain&seed=7"},{"name":"3-trophy.jpg","query":"?shot=trophy&seed=7"},{"name":"4-bracket.jpg","query":"?shot=bracket&seed=7"}]
+{"shots":[{"name":"1-cover.jpg","url":"?seed=harbour&shot=cover","waitMs":1200},{"name":"2-rain-match.jpg","url":"?seed=harbour&shot=match","waitMs":1500},{"name":"3-shootout.jpg","url":"?seed=harbour&shot=shootout","waitMs":1200},{"name":"4-season.jpg","url":"?seed=harbour&shot=season","waitMs":900}]}
