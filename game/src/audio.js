@@ -1,109 +1,120 @@
-// Synthesized sound: whistle, kick thump, crowd cheer, bounce — all WebAudio,
-// no audio files. One clear job: every sound the match makes.
+// Synthesised sound for Harbour Cup: every sound is built with WebAudio
+// oscillators and filtered noise, so the game ships no audio files at all.
+export function createSoundEngine() {
+  let ctx = null;
+  let muted = false;
+  let crowdGain = null;
+  let crowdLevel = 0.12;
+  let crowdTarget = 0.12;
 
-export class SoundSynth {
-  constructor() {
-    this.ctx = null;
-    this.muted = false;
-    this.master = null;
-    this.cheerGain = null;
-  }
-
-  ensure() {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-      return;
-    }
+  function ensure() {
+    if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    this.ctx = new AC();
-    this.master = this.ctx.createGain();
-    this.master.gain.value = 0.5;
-    this.master.connect(this.ctx.destination);
-  }
-
-  setMuted(muted) {
-    this.muted = muted;
-    if (this.master) this.master.gain.value = muted ? 0 : 0.5;
-  }
-
-  tone(freq, dur, type, vol, when = 0, slideTo = null) {
-    if (!this.ctx || this.muted) return;
-    const t0 = this.ctx.currentTime + when;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, t0);
-    if (slideTo !== null) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(g);
-    g.connect(this.master);
-    osc.start(t0);
-    osc.stop(t0 + dur + 0.05);
-  }
-
-  noise(dur, vol, filterFreq, when = 0) {
-    if (!this.ctx || this.muted) return;
-    const t0 = this.ctx.currentTime + when;
-    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = buf.getChannelData(0);
+    if (!AC) return null;
+    ctx = new AC();
+    // Looping crowd bed: filtered noise whose gain swells after goals.
+    const len = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    const filter = this.ctx.createBiquadFilter();
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = filterFreq;
-    filter.Q.value = 0.7;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(filter);
-    filter.connect(g);
-    g.connect(this.master);
-    src.start(t0);
-    src.stop(t0 + dur + 0.05);
+    filter.frequency.value = 420;
+    filter.Q.value = 0.6;
+    crowdGain = ctx.createGain();
+    crowdGain.gain.value = crowdLevel;
+    source.connect(filter);
+    filter.connect(crowdGain);
+    crowdGain.connect(ctx.destination);
+    source.start();
+    return ctx;
   }
 
-  kick(power = 1) {
-    this.ensure();
-    this.tone(150, 0.12, 'sine', 0.55 * power, 0, 55);
-    this.noise(0.06, 0.25 * power, 900);
+  function tone(freq, dur, type, vol, slideTo) {
+    if (muted) return;
+    const c = ensure();
+    if (!c) return;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, c.currentTime);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, c.currentTime + dur);
+    gain.gain.setValueAtTime(vol || 0.15, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start();
+    osc.stop(c.currentTime + dur + 0.02);
   }
 
-  bounce() {
-    this.tone(220, 0.05, 'triangle', 0.12, 0, 140);
+  function thump() {
+    if (muted) return;
+    const c = ensure();
+    if (!c) return;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(160, c.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(55, c.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.5, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.14);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start();
+    osc.stop(c.currentTime + 0.16);
   }
 
-  whistle(kind = 'short') {
-    this.ensure();
-    if (kind === 'short') {
-      this.tone(2350, 0.16, 'square', 0.12);
-      this.tone(2480, 0.16, 'square', 0.07);
-    } else if (kind === 'goal') {
-      this.tone(2350, 0.14, 'square', 0.12);
-      this.tone(2350, 0.14, 'square', 0.12, 0.18);
-      this.tone(2500, 0.3, 'square', 0.13, 0.36);
-    } else {
-      // full-time: three long blasts
-      this.tone(2350, 0.35, 'square', 0.13);
-      this.tone(2350, 0.35, 'square', 0.13, 0.45);
-      this.tone(2500, 0.8, 'square', 0.14, 0.9);
-    }
-  }
-
-  cheer(big = false) {
-    this.ensure();
-    this.noise(big ? 2.6 : 1.4, big ? 0.5 : 0.28, 1100);
-    this.noise(big ? 2.2 : 1.1, 0.2, 2400, 0.1);
-    if (big) this.tone(660, 0.5, 'sine', 0.06, 0.05, 880);
-  }
-
-  crowdBed(level = 0.03) {
-    if (!this.ctx || this.muted) return;
-    this.noise(1.8, level, 700);
-  }
+  return {
+    unlock() {
+      ensure();
+    },
+    setMuted(m) {
+      muted = m;
+      if (crowdGain) crowdGain.gain.value = m ? 0 : crowdLevel;
+    },
+    isMuted() {
+      return muted;
+    },
+    kick(power) {
+      thump();
+      tone(220 + power * 160, 0.08, 'triangle', 0.12);
+    },
+    pass() {
+      tone(520, 0.06, 'triangle', 0.09, 640);
+    },
+    whistle(times) {
+      for (let i = 0; i < (times || 1); i++) {
+        setTimeout(() => tone(2350, 0.28, 'square', 0.07), i * 320);
+      }
+    },
+    goalCheer() {
+      if (muted) return;
+      ensure();
+      crowdTarget = 0.85;
+      tone(523, 0.5, 'sine', 0.12);
+      tone(659, 0.5, 'sine', 0.12);
+      tone(784, 0.7, 'sine', 0.14);
+    },
+    save() {
+      tone(880, 0.12, 'sine', 0.12, 440);
+    },
+    post() {
+      tone(190, 0.3, 'square', 0.18, 120);
+    },
+    crowdSwell(amount) {
+      crowdTarget = Math.min(0.9, Math.max(0.1, crowdTarget + amount));
+    },
+    setCrowdTarget(v) {
+      crowdTarget = v;
+    },
+    update(dt) {
+      if (!ctx || !crowdGain) return;
+      crowdLevel += (crowdTarget - crowdLevel) * Math.min(1, dt * 1.5);
+      crowdTarget += (0.12 - crowdTarget) * Math.min(1, dt * 0.25);
+      crowdGain.gain.value = muted ? 0 : crowdLevel;
+    },
+  };
 }

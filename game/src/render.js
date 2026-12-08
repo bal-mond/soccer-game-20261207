@@ -1,44 +1,98 @@
-// All drawing: striped pitch, goals, floodlit stands and crowd, players with
-// kits and numbers, the ball, particles, scoreboard, banners and screens.
-// One clear job: turn match state into a picture.
+// All canvas drawing for Harbour Cup: the harbour arena (stands, crowd,
+// floodlights), the striped pitch with line markings and netted goals,
+// players with kit numbers, the ball, particles, and every screen.
+import { PITCH } from './physics.js';
+import { teamById } from './teams.js';
+import { groupStandings, currentStageLabel, nextGroupOpponent } from './tournament.js';
 
-import { PITCH, COLORS, TEAMS } from './config.js';
-import { clamp, lerp } from './random.js';
-import { formatClock, PHASES, resultText } from './match.js';
+const W = 1280;
+const H = 720;
 
-export function makeParticles(rng) {
-  const list = [];
-  return {
-    list,
-    burst(x, y, colors, n, speed) {
-      for (let i = 0; i < n; i++) {
-        const a = rng() * Math.PI * 2;
-        const v = speed * (0.4 + rng() * 0.8);
-        list.push({
-          x, y,
-          vx: Math.cos(a) * v,
-          vy: Math.sin(a) * v - 120,
-          life: 0.9 + rng() * 0.9,
-          max: 1.8,
-          color: colors[Math.floor(rng() * colors.length)],
-          size: 3 + rng() * 4,
-        });
-      }
-    },
-    update(dt) {
-      for (let i = list.length - 1; i >= 0; i--) {
-        const p = list[i];
-        p.vy += 320 * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.life -= dt;
-        if (p.life <= 0) list.splice(i, 1);
-      }
-    },
+// Fixed crowd dots so the stands look the same every frame.
+const CROWD = [];
+{
+  let s = 1234567;
+  const rnd = () => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
   };
+  const palette = ['#f4f1de', '#e07a5f', '#81b29a', '#f2cc8f', '#3d405b', '#e07a5f', '#ffffff', '#ffd60a'];
+  for (let i = 0; i < 900; i++) {
+    CROWD.push({ x: rnd(), y: rnd(), c: palette[i % palette.length], p: rnd() * Math.PI * 2 });
+  }
 }
 
-function roundRect(ctx, x, y, w, h, r) {
+// Crowd dots in world space, ringing the pitch so the arena surrounds it
+// on every side no matter where the camera sits.
+const CROWD_WORLD = [];
+{
+  let s = 987654;
+  const rnd = () => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
+  };
+  const palette = ['#f4f1de', '#e07a5f', '#81b29a', '#f2cc8f', '#3d405b', '#ffffff', '#ffd60a'];
+  for (let i = 0; i < 1400; i++) {
+    const x = -520 + rnd() * 2120;
+    const y = -260 + rnd() * 1200;
+    if (x > -20 && x < PITCH.w + 20 && y > -20 && y < PITCH.h + 20) continue;
+    CROWD_WORLD.push({ x, y, c: palette[i % palette.length], p: rnd() * Math.PI * 2 });
+  }
+}
+
+function drawSurround(ctx, t, timeOfDay, now, excitement) {
+  const sky = skyColours(timeOfDay);
+  ctx.fillStyle = sky.stand;
+  ctx.fillRect(t.toX(-560), t.toY(-300), 2160 * t.scale, 1280 * t.scale);
+  for (const d of CROWD_WORLD) {
+    const jump = excitement > 0.25 ? Math.abs(Math.sin(now / 130 + d.p)) * excitement * 8 : 0;
+    ctx.fillStyle = d.c;
+    ctx.fillRect(t.toX(d.x), t.toY(d.y) - jump, 4, 5);
+  }
+}
+
+function drawFloodlights(ctx, timeOfDay) {
+  const sky = skyColours(timeOfDay);
+  if (!sky.flood) return;
+  ctx.fillStyle = 'rgba(255, 244, 200, 0.08)';
+  for (const fx of [120, 640, 1160]) {
+    ctx.beginPath();
+    ctx.moveTo(fx, 40);
+    ctx.lineTo(fx - 260, 700);
+    ctx.lineTo(fx + 260, 700);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = '#fff3b0';
+  for (const fx of [120, 640, 1160]) {
+    ctx.beginPath();
+    ctx.arc(fx, 42, 12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+function skyColours(timeOfDay) {
+  if (timeOfDay === 'night') return { top: '#0b1026', bottom: '#1b2a4a', stand: '#232946', flood: true };
+  if (timeOfDay === 'dusk') return { top: '#ff9e57', bottom: '#5a3d6e', stand: '#3a2b4a', flood: true };
+  return { top: '#7ec8e3', bottom: '#cfeef7', stand: '#4a6b8a', flood: false };
+}
+
+export function drawButton(ctx, b, hover) {
+  ctx.save();
+  ctx.fillStyle = b.active ? '#ffd60a' : hover ? '#f4f1de' : '#ffffff';
+  ctx.strokeStyle = '#14213d';
+  ctx.lineWidth = 2;
+  roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#14213d';
+  ctx.font = 'bold 17px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
+  ctx.restore();
+}
+
+export function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -48,411 +102,504 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export function drawPitch(ctx, time, crowdSeed) {
-  const m = PITCH.margin;
-  const W = PITCH.width;
-  const H = PITCH.height;
+function worldTransform(match) {
+  const cam = match ? match.cam : { x: PITCH.w / 2, y: PITCH.h / 2, zoom: 1 };
+  const scale = 0.82 * cam.zoom;
+  return {
+    scale,
+    toX(wx) { return W / 2 + (wx - cam.x) * scale; },
+    toY(wy) { return 400 + (wy - cam.y) * scale; },
+  };
+}
 
-  // Night stands around the pitch.
-  ctx.fillStyle = COLORS.nightSky;
-  ctx.fillRect(0, 0, 1280, 720);
-  // Floodlight glow.
-  const glow = ctx.createRadialGradient(640, 330, 120, 640, 330, 620);
-  glow.addColorStop(0, 'rgba(255,246,210,0.20)');
-  glow.addColorStop(1, 'rgba(255,246,210,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, 1280, 720);
-
-  drawStands(ctx, m, W, H, time, crowdSeed);
-
-  // Grass with mowing stripes.
-  const stripes = 13;
-  for (let i = 0; i < stripes; i++) {
-    ctx.fillStyle = i % 2 === 0 ? COLORS.grassA : COLORS.grassB;
-    ctx.fillRect(m + (i * W) / stripes, m, W / stripes + 1, H);
+function drawStands(ctx, t, timeOfDay, now, excitement) {
+  const sky = skyColours(timeOfDay);
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, sky.top);
+  grad.addColorStop(1, sky.bottom);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+  // Stands: two banks above and below the pitch in world space.
+  ctx.fillStyle = sky.stand;
+  ctx.fillRect(0, 60, W, 78);
+  ctx.fillRect(0, 640, W, 80);
+  // Crowd dots in the stands.
+  for (const d of CROWD) {
+    const topBank = d.y < 0.5;
+    const x = 20 + d.x * (W - 40);
+    const baseY = topBank ? 72 + (d.y * 2) * 56 : 652 + ((d.y - 0.5) * 2) * 56;
+    const jump = excitement > 0.25 ? Math.abs(Math.sin(now / 130 + d.p)) * excitement * 9 : 0;
+    ctx.fillStyle = d.c;
+    ctx.fillRect(x, baseY - jump, 4, 5);
   }
-
-  // Line markings.
-  ctx.strokeStyle = COLORS.line;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(m, m, W, H);
-  ctx.beginPath();
-  ctx.moveTo(m + W / 2, m);
-  ctx.lineTo(m + W / 2, m + H);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(m + W / 2, m + H / 2, PITCH.centerRadius, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = COLORS.line;
-  ctx.beginPath();
-  ctx.arc(m + W / 2, m + H / 2, 5, 0, Math.PI * 2);
+  // Arena name board.
+  ctx.fillStyle = 'rgba(20, 33, 61, 0.85)';
+  roundRect(ctx, W / 2 - 210, 8, 420, 34, 8);
   ctx.fill();
-  // Penalty areas and six-yard boxes, both ends.
-  for (const dir of [1, -1]) {
-    const x0 = dir > 0 ? m : m + W;
-    const sign = dir > 0 ? 1 : -1;
-    ctx.strokeRect(x0, m + H / 2 - PITCH.penaltyWidth / 2, sign * PITCH.penaltyDepth, PITCH.penaltyWidth);
-    ctx.strokeRect(x0, m + H / 2 - 110, sign * 62, 220);
+  ctx.fillStyle = '#ffd60a';
+  ctx.font = 'bold 19px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('HARBOUR ARENA', W / 2, 26);
+}
+
+function drawPitch(ctx, t, match, now) {
+  // Striped grass.
+  for (let i = 0; i < 12; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#2f9e44' : '#2b8a3d';
+    ctx.fillRect(t.toX(i * 90), t.toY(0), 90 * t.scale + 1, PITCH.h * t.scale);
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(t.toX(0), t.toY(0), PITCH.w * t.scale, PITCH.h * t.scale);
+  // Halfway line and centre circle.
+  ctx.beginPath();
+  ctx.moveTo(t.toX(PITCH.w / 2), t.toY(0));
+  ctx.lineTo(t.toX(PITCH.w / 2), t.toY(PITCH.h));
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(t.toX(PITCH.w / 2), t.toY(PITCH.h / 2), 70 * t.scale, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(t.toX(PITCH.w / 2), t.toY(PITCH.h / 2), 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  // Boxes and penalty spots, both ends.
+  for (const side of [0, 1]) {
+    const x0 = side === 0 ? 0 : PITCH.w;
+    const dir = side === 0 ? 1 : -1;
+    ctx.strokeRect(t.toX(Math.min(x0, x0 + dir * 150)), t.toY(PITCH.h / 2 - 170), 150 * t.scale, 340 * t.scale);
+    ctx.strokeRect(t.toX(Math.min(x0, x0 + dir * 60)), t.toY(PITCH.h / 2 - 100), 60 * t.scale, 200 * t.scale);
     ctx.beginPath();
-    ctx.arc(x0 + sign * 84, m + H / 2, 4, 0, Math.PI * 2);
+    ctx.arc(t.toX(x0 + dir * 105), t.toY(PITCH.h / 2), 60 * t.scale, side === 0 ? -Math.PI / 2.4 : Math.PI - Math.PI / 2.4, side === 0 ? Math.PI / 2.4 : Math.PI + Math.PI / 2.4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(t.toX(x0 + dir * 105), t.toY(PITCH.h / 2), 3, 0, Math.PI * 2);
     ctx.fill();
   }
   // Corner arcs.
-  for (const [cx, cy] of [[m, m], [m + W, m], [m, m + H], [m + W, m + H]]) {
+  for (const [cx, cy] of [[0, 0], [PITCH.w, 0], [0, PITCH.h], [PITCH.w, PITCH.h]]) {
     ctx.beginPath();
-    ctx.arc(cx, cy, PITCH.cornerRadius, 0, Math.PI * 2);
+    ctx.arc(t.toX(cx), t.toY(cy), 16 * t.scale, 0, Math.PI * 2);
     ctx.stroke();
   }
 }
 
-function drawStands(ctx, m, W, H, time, crowdSeed) {
-  // Four stands: darker bands with a seeded crowd of dots that bounce.
-  const bands = [
-    { x: 0, y: 0, w: 1280, h: m - 8 },
-    { x: 0, y: m + H + 8, w: 1280, h: 720 - (m + H + 8) },
-    { x: 0, y: m - 8, w: m - 8, h: H + 16 },
-    { x: m + W + 8, y: m - 8, w: 1280 - (m + W + 8), h: H + 16 },
-  ];
-  bands.forEach((b, bi) => {
-    ctx.fillStyle = bi % 2 === 0 ? COLORS.standA : COLORS.standB;
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-  });
-  // Crowd dots: deterministic pseudo-random from seed + index.
-  const dots = 420;
-  for (let i = 0; i < dots; i++) {
-    const h1 = Math.sin(i * 127.1 + crowdSeed * 311.7) * 43758.5453;
-    const r1 = h1 - Math.floor(h1);
-    const h2 = Math.sin(i * 269.5 + crowdSeed * 183.3) * 28001.8384;
-    const r2 = h2 - Math.floor(h2);
-    const h3 = Math.sin(i * 97.3 + crowdSeed * 57.1) * 12345.6789;
-    const r3 = h3 - Math.floor(h3);
-    let x;
-    let y;
-    if (r1 < 0.45) {
-      x = 8 + r2 * 1264;
-      y = r3 < 0.5 ? 6 + r2 * 26 : m + H + 14 + r2 * 26;
-    } else if (r1 < 0.72) {
-      x = 6 + r2 * 28;
-      y = m + r3 * H;
-    } else {
-      x = m + W + 14 + r2 * 28;
-      y = m + r3 * H;
-    }
-    const bounce = Math.abs(Math.sin(time * 2.2 + i * 0.7)) * 2.2;
-    ctx.fillStyle = COLORS.crowdDots[i % COLORS.crowdDots.length];
-    ctx.fillRect(x, y - bounce, 3, 3);
-  }
-  // Hoardings: the fixture line sits under the scoreboard (drawScoreboard),
-  // so the stands stay clean crowd bands with no text hidden behind it.
-}
-
-export function drawGoals(ctx) {
-  const m = PITCH.margin;
-  const H = PITCH.height;
-  const gy0 = m + H / 2 - PITCH.goalWidth / 2;
-  const gy1 = m + H / 2 + PITCH.goalWidth / 2;
-  for (const [x, dir] of [[m, -1], [m + PITCH.width, 1]]) {
-    // Net box behind the line.
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
-    ctx.fillRect(Math.min(x, x + dir * PITCH.goalDepth), gy0, PITCH.goalDepth, PITCH.goalWidth);
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+function drawGoals(ctx, t, match) {
+  const goalTop = (PITCH.h - PITCH.goalW) / 2;
+  const ripple = match ? match.netRipple : 0;
+  for (const side of [0, 1]) {
+    const gx = side === 0 ? 0 : PITCH.w;
+    const dir = side === 0 ? -1 : 1;
+    // Net: a mesh box behind the goal line, sagging with the ripple.
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    const sag = ripple * 10 * Math.sin(Date.now() / 90);
+    ctx.fillRect(t.toX(gx + (side === 0 ? -PITCH.goalDepth : 0)) , t.toY(goalTop), PITCH.goalDepth * t.scale, PITCH.goalW * t.scale);
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
     ctx.lineWidth = 1;
-    for (let gx = 0; gx <= PITCH.goalDepth; gx += 8) {
+    for (let i = 0; i <= 6; i++) {
+      const y = goalTop + (i / 6) * PITCH.goalW;
       ctx.beginPath();
-      ctx.moveTo(x + dir * gx, gy0);
-      ctx.lineTo(x + dir * gx, gy1);
+      ctx.moveTo(t.toX(gx), t.toY(y));
+      ctx.lineTo(t.toX(gx + dir * PITCH.goalDepth) + sag, t.toY(y));
       ctx.stroke();
     }
-    for (let gy = gy0; gy <= gy1; gy += 9) {
+    for (let i = 0; i <= 4; i++) {
+      const x = gx + dir * (i / 4) * PITCH.goalDepth;
       ctx.beginPath();
-      ctx.moveTo(x, gy);
-      ctx.lineTo(x + dir * PITCH.goalDepth, gy);
+      ctx.moveTo(t.toX(x), t.toY(goalTop));
+      ctx.lineTo(t.toX(x), t.toY(goalTop + PITCH.goalW));
       ctx.stroke();
     }
     // Posts and crossbar.
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(x, gy0);
-    ctx.lineTo(x, gy1);
-    ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(x, gy0, 4, 0, Math.PI * 2);
-    ctx.arc(x, gy1, 4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(t.toX(gx) - 3, t.toY(goalTop) - 3, 6, 6);
+    ctx.fillRect(t.toX(gx) - 3, t.toY(goalTop + PITCH.goalW) - 3, 6, 6);
+    ctx.fillStyle = '#e63946';
+    ctx.fillRect(t.toX(gx) - 2, t.toY(goalTop), 4, PITCH.goalW * t.scale);
   }
 }
 
-function drawPlayer(ctx, p, isControlled, time) {
-  const bob = p.moving ? Math.sin(p.anim) * 2 : Math.sin(p.anim * 0.5) * 0.8;
-  // Shadow.
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 13, 13, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Controlled-player ring.
-  if (isControlled) {
-    ctx.strokeStyle = '#ffe14d';
-    ctx.lineWidth = 2.5;
+function drawPlayers(ctx, t, match, now) {
+  const sorted = [...match.players].sort((a, b) => a.y - b.y);
+  for (const p of sorted) {
+    const team = p.team === 0 ? match.home : match.away;
+    const x = t.toX(p.x);
+    const y = t.toY(p.y);
+    const r = 15 * t.scale + 3;
+    // Shadow.
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 20 + Math.sin(time * 5) * 1.5, 0, Math.PI * 2);
+    ctx.ellipse(x + 3, y + r * 0.8, r * 0.9, r * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Controlled-player ring.
+    if (p.team === 0 && match.players[0] && match.controlled === p.index && match.phase === 'play') {
+      ctx.strokeStyle = '#ffd60a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Body.
+    ctx.fillStyle = team.home;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = p.role === 'GK' ? '#ffd60a' : '#14213d';
+    ctx.lineWidth = p.role === 'GK' ? 3 : 2;
     ctx.stroke();
-    ctx.fillStyle = '#ffe14d';
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y - 30);
-    ctx.lineTo(p.x - 6, p.y - 40);
-    ctx.lineTo(p.x + 6, p.y - 40);
-    ctx.closePath();
-    ctx.fill();
-  }
-  // Body: kit circle with trim ring.
-  ctx.fillStyle = p.team.kit;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y + bob * 0.4, 13, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = p.team.kitTrim;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y + bob * 0.4, 13, 0, Math.PI * 2);
-  ctx.stroke();
-  // Head.
-  ctx.fillStyle = '#f2c89b';
-  ctx.beginPath();
-  ctx.arc(p.x + Math.cos(p.face) * 3, p.y - 4 + bob * 0.4, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  // Number.
-  ctx.fillStyle = p.team.numberColor;
-  ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(p.number), p.x, p.y + 6 + bob * 0.4);
-  // Stamina bar when tired.
-  if (p.stamina < 45 && p.team === TEAMS.home) {
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillRect(p.x - 12, p.y + 18, 24, 4);
-    ctx.fillStyle = p.stamina < 20 ? '#e4572e' : '#f2c14e';
-    ctx.fillRect(p.x - 12, p.y + 18, 24 * (p.stamina / 100), 4);
-  }
-  // Dive stretch.
-  if (p.dive > 0) {
-    ctx.strokeStyle = p.team.kit;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(p.x - Math.cos(p.diveAngle) * 18, p.y - Math.sin(p.diveAngle) * 18);
-    ctx.stroke();
-  }
-}
-
-export function drawBall(ctx, ball, time) {
-  // Trail.
-  for (let i = 0; i < ball.trail.length; i++) {
-    const t = ball.trail[i];
-    const a = (i / ball.trail.length) * 0.25;
-    ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
-    ctx.beginPath();
-    ctx.arc(t.x, t.y - t.z, 4 + i * 0.15, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const scale = 1 + ball.z / 160;
-  const by = ball.y - ball.z;
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.beginPath();
-  ctx.ellipse(ball.x, ball.y + 8, 9 * scale, 3.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(ball.x, by, 8 * scale, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#1c2733';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(ball.x, by, 8 * scale, 0, Math.PI * 2);
-  ctx.stroke();
-  // Pentagon patches, rotating with spin.
-  ctx.fillStyle = '#1c2733';
-  ctx.save();
-  ctx.translate(ball.x, by);
-  ctx.rotate(ball.spin);
-  ctx.beginPath();
-  ctx.arc(0, 0, 2.6 * scale, 0, Math.PI * 2);
-  ctx.fill();
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.arc(Math.cos(a) * 5.6 * scale, Math.sin(a) * 5.6 * scale, 1.4 * scale, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-export function drawScoreboard(ctx, match) {
-  const w = 470;
-  const h = 46;
-  const x = 640 - w / 2;
-  const y = 8;
-  ctx.fillStyle = 'rgba(8,20,32,0.88)';
-  roundRect(ctx, x, y, w, h, 10);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, x, y, w, h, 10);
-  ctx.stroke();
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText('GUL', x + 52, y + h / 2);
-  ctx.fillText('FOX', x + w - 52, y + h / 2);
-  ctx.fillStyle = TEAMS.home.kit;
-  ctx.fillRect(x + 88, y + 12, 16, 22);
-  ctx.fillStyle = TEAMS.away.kit;
-  ctx.fillRect(x + w - 104, y + 12, 16, 22);
-  ctx.fillStyle = '#ffe14d';
-  ctx.font = 'bold 24px system-ui, sans-serif';
-  ctx.fillText(`${match.score.home}  –  ${match.score.away}`, 640, y + h / 2 + 1);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 16px system-ui, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(formatClock(match.clock), x + w - 178, y + h / 2);
-  ctx.textAlign = 'right';
-  ctx.font = 'bold 13px system-ui, sans-serif';
-  ctx.fillStyle = '#9fc3d8';
-  ctx.fillText(match.half === 1 ? '1ST HALF' : '2ND HALF', x + 178, y + h / 2);
-  // Team names under the board.
-  ctx.textAlign = 'center';
-  ctx.font = '12px system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fillText('Harbor Gulls  vs  Ember Foxes  •  Coastal Cup Final', 640, y + h + 16);
-}
-
-export function drawBanner(ctx, text, sub, time) {
-  const scale = 1 + Math.sin(Math.min(1, time * 4) * Math.PI) * 0.04;
-  ctx.save();
-  ctx.translate(640, 300);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = 'rgba(8,20,32,0.82)';
-  roundRect(ctx, -330, -58, 660, 116, 18);
-  ctx.fill();
-  ctx.strokeStyle = '#ffe14d';
-  ctx.lineWidth = 3;
-  roundRect(ctx, -330, -58, 660, 116, 18);
-  ctx.stroke();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffe14d';
-  ctx.font = 'bold 52px system-ui, sans-serif';
-  ctx.fillText(text, 0, -12);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 19px system-ui, sans-serif';
-  ctx.fillText(sub, 0, 32);
-  ctx.restore();
-}
-
-export function drawMenu(ctx, match, difficulty, muted) {
-  ctx.fillStyle = 'rgba(6,16,28,0.62)';
-  ctx.fillRect(0, 0, 1280, 720);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffe14d';
-  ctx.font = 'bold 64px system-ui, sans-serif';
-  ctx.fillText('HARBOUR CUP SOCCER', 640, 150);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 26px system-ui, sans-serif';
-  ctx.fillText('Harbor Gulls  vs  Ember Foxes', 640, 210);
-  ctx.font = '17px system-ui, sans-serif';
-  ctx.fillStyle = '#cfe3ef';
-  ctx.fillText('5-a-side under the floodlights  •  2 × 90-second halves  •  first to the final whistle wins', 640, 246);
-  // Difficulty buttons.
-  const keys = ['easy', 'normal', 'hard'];
-  keys.forEach((k, i) => {
-    const bx = 640 - 300 + i * 210;
-    const by = 300;
-    const selected = difficulty === k;
-    ctx.fillStyle = selected ? '#ffe14d' : 'rgba(255,255,255,0.14)';
-    roundRect(ctx, bx, by, 190, 56, 12);
-    ctx.fill();
-    ctx.strokeStyle = selected ? '#ffe14d' : 'rgba(255,255,255,0.4)';
+    // Facing tick.
+    ctx.strokeStyle = '#14213d';
     ctx.lineWidth = 2;
-    roundRect(ctx, bx, by, 190, 56, 12);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(p.facing) * r, y + Math.sin(p.facing) * r);
     ctx.stroke();
-    ctx.fillStyle = selected ? '#14202e' : '#ffffff';
-    ctx.font = 'bold 16px system-ui, sans-serif';
-    ctx.fillText(k.toUpperCase(), bx + 95, by + 20);
-    ctx.font = '12px system-ui, sans-serif';
-    ctx.fillText(k === 'easy' ? 'Harbour League' : k === 'normal' ? 'Coastal Cup' : 'Storm Final', bx + 95, by + 40);
-  });
-  ctx.fillStyle = '#ffe14d';
-  roundRect(ctx, 490, 390, 300, 58, 12);
+    // Kit number.
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${Math.max(10, Math.round(r))}px Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(p.number), x, y + 1);
+    // Stamina bar above the controlled player.
+    if (p.team === 0 && match.controlled === p.index && match.phase === 'play') {
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(x - 18, y - r - 12, 36, 5);
+      ctx.fillStyle = p.stamina > 30 ? '#80ed99' : '#ff5d8f';
+      ctx.fillRect(x - 18, y - r - 12, 36 * (p.stamina / 100), 5);
+    }
+  }
+}
+
+function drawBall(ctx, t, match) {
+  const b = match.ball;
+  const x = t.toX(b.x);
+  const y = t.toY(b.y);
+  const lift = b.z * t.scale * 0.55;
+  const r = 8 * t.scale + 2;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(x + 2, y + r * 0.8, r * 0.9, r * 0.35, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#14202e';
-  ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText('▶  KICK OFF', 640, 420);
-  ctx.fillStyle = '#e8f2f8';
-  ctx.font = '16px system-ui, sans-serif';
-  ctx.fillText('Move: WASD / Arrows    •    Shoot: Space (hold to charge)    •    Pass: X', 640, 490);
-  ctx.fillText('Mouse: click to pass or shoot toward the pointer    •    Sprint: Shift    •    Pause: P', 640, 516);
-  ctx.fillText(`Sound: ${muted ? 'muted (M to unmute)' : 'on (M to mute)'}    •    Click KICK OFF or press Enter`, 640, 542);
-  ctx.fillStyle = '#9fc3d8';
-  ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText('An original game: Harbor Gulls vs Ember Foxes — no real clubs, no borrowed art.', 640, 620);
-}
-
-export function drawFulltime(ctx, match) {
-  ctx.fillStyle = 'rgba(6,16,28,0.72)';
-  ctx.fillRect(0, 0, 1280, 720);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffe14d';
-  ctx.font = 'bold 54px system-ui, sans-serif';
-  ctx.fillText('FULL-TIME', 640, 150);
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 30px system-ui, sans-serif';
-  ctx.fillText(resultText(match), 640, 210);
-  ctx.font = 'bold 64px system-ui, sans-serif';
-  ctx.fillText(`${match.score.home}  –  ${match.score.away}`, 640, 290);
-  ctx.font = '20px system-ui, sans-serif';
-  ctx.fillStyle = '#cfe3ef';
-  ctx.fillText('Harbor Gulls  vs  Ember Foxes', 640, 340);
-  const totalPoss = match.stats.possessionHome + match.stats.possessionAway;
-  const possHome = totalPoss > 0 ? Math.round((match.stats.possessionHome / totalPoss) * 100) : 50;
-  ctx.font = '17px system-ui, sans-serif';
-  ctx.fillText(`Shots   Gulls ${match.stats.homeShots}  –  ${match.stats.awayShots} Foxes`, 640, 400);
-  ctx.fillText(`Passes ${match.stats.passes}   •   Tackles ${match.stats.tackles}   •   Possession ${possHome}% – ${100 - possHome}%`, 640, 428);
-  ctx.fillStyle = '#ffe14d';
-  roundRect(ctx, 490, 470, 300, 56, 12);
+  ctx.beginPath();
+  ctx.arc(x, y - lift, r, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#14202e';
-  ctx.font = 'bold 20px system-ui, sans-serif';
-  ctx.fillText('↻  PLAY AGAIN', 640, 499);
-  ctx.fillStyle = '#9fc3d8';
-  ctx.font = '14px system-ui, sans-serif';
-  ctx.fillText('Press Enter or click PLAY AGAIN for a rematch.', 640, 560);
+  ctx.strokeStyle = '#14213d';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#14213d';
+  ctx.beginPath();
+  ctx.arc(x + Math.cos(b.spin) * r * 0.35, y - lift + Math.sin(b.spin) * r * 0.35, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
 }
 
-export function drawPause(ctx) {
-  ctx.fillStyle = 'rgba(6,16,28,0.6)';
-  ctx.fillRect(0, 0, 1280, 720);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+function drawParticles(ctx, t, match) {
+  for (const pt of match.particles) {
+    const alpha = Math.max(0, pt.life / pt.maxLife);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(t.toX(pt.x) - pt.size / 2, t.toY(pt.y) - pt.size / 2 - pt.z * t.scale * 0.55, pt.size, pt.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawScoreboard(ctx, match, ui) {
+  const bx = 24;
+  const by = 56;
+  ctx.fillStyle = 'rgba(20, 33, 61, 0.92)';
+  roundRect(ctx, bx, by, 430, 64, 10);
+  ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 44px system-ui, sans-serif';
-  ctx.fillText('PAUSED', 640, 330);
-  ctx.font = '17px system-ui, sans-serif';
-  ctx.fillStyle = '#cfe3ef';
-  ctx.fillText('Press P or Esc to resume', 640, 380);
-}
-
-export function drawHint(ctx, match) {
+  ctx.font = 'bold 20px Arial, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = '13px system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  ctx.fillText('WASD move  •  Space shoot  •  X pass  •  Shift sprint  •  Click: kick toward pointer', 14, 699);
-  if (match.controlled) {
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffe14d';
-    ctx.fillText(`You: ${match.controlled.name} #${match.controlled.number}`, 1266, 699);
+  ctx.fillText(match.home.short, bx + 16, by + 22);
+  ctx.textAlign = 'right';
+  ctx.fillText(match.away.short, bx + 414, by + 22);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 26px Arial, sans-serif';
+  ctx.fillStyle = '#ffd60a';
+  ctx.fillText(match.scoreText(), bx + 215, by + 22);
+  ctx.font = '15px Arial, sans-serif';
+  ctx.fillStyle = '#a8dadc';
+  ctx.fillText(`${match.stageLabel}  •  ${match.clockText()}`, bx + 215, by + 48);
+  // Difficulty + time-of-day chips.
+  ctx.fillStyle = 'rgba(20, 33, 61, 0.92)';
+  roundRect(ctx, W - 300, by, 276, 64, 10);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 16px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${match.difficulty.toUpperCase()}  •  ${match.timeOfDay.toUpperCase()}`, W - 162, by + 24);
+  ctx.font = '14px Arial, sans-serif';
+  ctx.fillStyle = '#a8dadc';
+  ctx.fillText(`Possession ${match.possession[0]}% - ${match.possession[1]}%`, W - 162, by + 46);
+  if (ui.muted) {
+    ctx.fillStyle = '#ff5d8f';
+    ctx.font = 'bold 15px Arial, sans-serif';
+    ctx.fillText('MUTED (M)', W - 162, by + 62);
   }
+}
+
+function drawTicker(ctx, ui) {
+  ctx.fillStyle = 'rgba(20, 33, 61, 0.92)';
+  ctx.fillRect(0, H - 34, W, 34);
+  ctx.fillStyle = '#ffd60a';
+  ctx.font = 'bold 14px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🎙', 14, H - 17);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '15px Arial, sans-serif';
+  ctx.fillText(ui.ticker || '', 44, H - 17);
+}
+
+function drawBanner(ctx, title, sub) {
+  ctx.fillStyle = 'rgba(20, 33, 61, 0.82)';
+  roundRect(ctx, W / 2 - 320, H / 2 - 70, 640, 140, 14);
+  ctx.fill();
+  ctx.fillStyle = '#ffd60a';
+  ctx.font = 'bold 40px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, W / 2, H / 2 - 22);
+  if (sub) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '19px Arial, sans-serif';
+    ctx.fillText(sub, W / 2, H / 2 + 28);
+  }
+}
+
+export function drawMatch(ctx, match, ui, now) {
+  const shakeX = match.shake > 0 ? (Math.random() - 0.5) * match.shake : 0;
+  const shakeY = match.shake > 0 ? (Math.random() - 0.5) * match.shake : 0;
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+  const excitement = ui.excitement || 0;
+  drawStands(ctx, null, match.timeOfDay, now, excitement);
+  const t = worldTransform(match);
+  drawSurround(ctx, t, match.timeOfDay, now, excitement);
+  drawPitch(ctx, t, match, now);
+  drawGoals(ctx, t, match);
+  drawPlayers(ctx, t, match, now);
+  drawBall(ctx, t, match);
+  drawParticles(ctx, t, match);
+  drawFloodlights(ctx, match.timeOfDay);
+  ctx.restore();
+  drawScoreboard(ctx, match, ui);
+  if (match.phase === 'intro') drawBanner(ctx, `${match.home.name}  vs  ${match.away.name}`, `${match.stageLabel} — ${match.difficulty.toUpperCase()} • ${match.timeOfDay.toUpperCase()} — first to the final whistle wins`);
+  if (match.phase === 'goal') drawBanner(ctx, 'GOAL!', `${match.scoreText()} — ${match.home.short} vs ${match.away.short}`);
+  if (match.phase === 'halftime') drawBanner(ctx, 'HALF TIME', `${match.scoreText()} — the second half starts soon`);
+  if (match.phase === 'setpiece' && match.setPiece) {
+    const sp = match.setPiece;
+    const label = sp.kind === 'corner' ? 'CORNER' : sp.kind === 'freekick' ? 'FREE KICK' : sp.kind === 'penalty' ? 'PENALTY' : 'GOAL KICK';
+    const hint = sp.attackingTeam === 0 ? 'SPACE shoot / X pass — aim with arrows' : 'The taker lines up...';
+    drawBanner(ctx, label, hint);
+  }
+  if (match.phase === 'shootout' && match.shootout) {
+    const s = match.shootout;
+    const turn = s.phase === 'player-kick' ? 'Your kick — aim with UP/DOWN, SPACE to shoot' : 'Their kick — move the keeper with UP/DOWN, SPACE to dive';
+    drawBanner(ctx, `PENALTY SHOOTOUT  ${s.playerScored}-${s.oppScored}`, turn);
+  }
+  if (match.phase === 'fulltime') drawBanner(ctx, 'FULL TIME', `${match.scoreText()} — ${match.home.short} vs ${match.away.short}`);
+  if (match.phase === 'shootout-end' && match.shootout) {
+    const won = match.shootout.winner === 'player';
+    drawBanner(ctx, won ? 'YOU WIN THE SHOOTOUT!' : 'SHOOTOUT LOST', `${match.shootout.playerScored} - ${match.shootout.oppScored} on penalties`);
+  }
+  if (ui.paused) drawBanner(ctx, 'PAUSED', 'Press P to resume');
+  drawTicker(ctx, ui);
+}
+
+function drawTable(ctx, x, y, w, title, rows) {
+  ctx.fillStyle = 'rgba(20, 33, 61, 0.92)';
+  roundRect(ctx, x, y, w, 34 + rows.length * 30, 10);
+  ctx.fill();
+  ctx.fillStyle = '#ffd60a';
+  ctx.font = 'bold 16px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, x + 14, y + 17);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '15px Arial, sans-serif';
+  rows.forEach((r, i) => {
+    ctx.fillText(r, x + 14, y + 52 + i * 30);
+  });
+}
+
+export function drawHub(ctx, app, now) {
+  const t = app.tournament;
+  ctx.fillStyle = '#14213d';
+  ctx.fillRect(0, 0, W, H);
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#1d3557');
+  grad.addColorStop(1, '#14213d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffd60a';
+  ctx.font = 'bold 44px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('HARBOUR CUP', W / 2, 62);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '20px Arial, sans-serif';
+  ctx.fillText('Road to the Final — win your group, then the knockouts', W / 2, 98);
+  // Group tables.
+  const groups = [
+    { title: 'GROUP A', ids: t.groupA },
+    { title: 'GROUP B', ids: t.groupB },
+  ];
+  groups.forEach((g, gi) => {
+    const rows = groupStandings(t, g.ids).map((s, i) => {
+      const team = teamById(s.id);
+      const mark = s.id === t.playerTeamId ? ' ★ YOU' : '';
+      return `${i + 1}. ${team.name}   P${s.played}  W${s.won}  D${s.drawn}  L${s.lost}  ${s.gf}-${s.ga}  ${s.points} pts${mark}`;
+    });
+    drawTable(ctx, 90 + gi * 620, 140, 580, g.title, rows);
+  });
+  // Bracket / next match.
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  roundRect(ctx, 90, 360, 1100, 150, 12);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 20px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(currentStageLabel(t), 120, 392);
+  ctx.font = '17px Arial, sans-serif';
+  const lines = [];
+  if (t.stage === 'group') {
+    const oppId = nextGroupOpponent(t);
+    lines.push(`Next opponent: ${oppId ? teamById(oppId).name : '—'}`);
+    lines.push('Win the group or finish second to reach the semi-final.');
+  } else if (t.stage === 'semi') {
+    lines.push(`Semi-final opponent: ${teamById(t.semiOpponent).name}`);
+    lines.push('A draw goes to a penalty shootout. Win and you reach The Final.');
+  } else if (t.stage === 'final') {
+    lines.push(`The Final opponent: ${teamById(t.finalOpponent).name}`);
+    lines.push('Ninety seconds. One trophy. Night match under the floodlights.');
+  } else if (t.stage === 'champion') {
+    lines.push('You are Harbour Cup champions!');
+  } else {
+    lines.push('Your cup run is over — but the harbour never forgets a fighter.');
+  }
+  lines.forEach((l, i) => ctx.fillText(l, 120, 424 + i * 28));
+  // Recent results.
+  ctx.fillStyle = '#ffd60a';
+  ctx.font = 'bold 17px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('Recent results:', 120, 544);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '15px Arial, sans-serif';
+  t.results.slice(-3).forEach((r, i) => {
+    const h = teamById(r.home);
+    const a = teamById(r.away);
+    ctx.fillText(`${r.stage}: ${h.short} ${r.homeGoals}-${r.awayGoals} ${a.short}`, 120, 570 + i * 22);
+  });
+  for (const b of app.ui.buttons) drawButton(ctx, b, app.ui.hover === b.id);
+  drawTicker(ctx, app.ui);
+}
+
+export function drawTitle(ctx, app, now) {
+  ctx.fillStyle = '#14213d';
+  ctx.fillRect(0, 0, W, H);
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#1d3557');
+  grad.addColorStop(0.55, '#14213d');
+  grad.addColorStop(1, '#0b1026');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+  // Decorative pitch stripes at the bottom.
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(47,158,68,0.5)' : 'rgba(43,138,61,0.5)';
+    ctx.fillRect(i * 160, 560, 160, 160);
+  }
+  ctx.fillStyle = '#ffd60a';
+  ctx.font = 'bold 64px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('HARBOUR CUP', W / 2, 150);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 26px Arial, sans-serif';
+  ctx.fillText('Road to the Final', W / 2, 196);
+  ctx.font = '18px Arial, sans-serif';
+  ctx.fillStyle = '#a8dadc';
+  ctx.fillText('A 5-a-side tournament: group stage, semi-final, final — corners, free kicks,', W / 2, 240);
+  ctx.fillText('penalties, skill moves, three AI tiers, and a crowd that roars when you score.', W / 2, 266);
+  // Team picker.
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 18px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('Pick your club:', 90, 316);
+  for (const b of app.ui.buttons.filter((b) => b.group === 'team')) drawButton(ctx, b, app.ui.hover === b.id);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 18px Arial, sans-serif';
+  ctx.fillText('Difficulty:', 90, 452);
+  for (const b of app.ui.buttons.filter((b) => b.group === 'diff')) drawButton(ctx, b, app.ui.hover === b.id);
+  for (const b of app.ui.buttons.filter((b) => !b.group)) drawButton(ctx, b, app.ui.hover === b.id);
+  ctx.fillStyle = '#a8dadc';
+  ctx.font = '15px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Move: WASD / arrows  •  Shoot: SPACE  •  Chip: C  •  Pass: X  •  Through-ball: Z  •  Sprint: SHIFT  •  Pause: P  •  Mute: M', W / 2, 660);
+  drawTicker(ctx, app.ui);
+}
+
+export function drawTrophy(ctx, app, now) {
+  ctx.fillStyle = '#0b1026';
+  ctx.fillRect(0, 0, W, H);
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#1d3557');
+  grad.addColorStop(1, '#0b1026');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+  // Confetti.
+  for (let i = 0; i < 120; i++) {
+    const x = (i * 97 + now / 12) % W;
+    const y = (i * 53 + now / 7) % H;
+    ctx.fillStyle = ['#ffd60a', '#ff5d8f', '#4cc9f0', '#80ed99', '#ffffff'][i % 5];
+    ctx.fillRect(x, y, 6, 9);
+  }
+  // The cup.
+  ctx.save();
+  ctx.translate(W / 2, 300);
+  ctx.fillStyle = '#ffd60a';
+  ctx.beginPath();
+  ctx.moveTo(-90, -80);
+  ctx.quadraticCurveTo(-90, 40, 0, 60);
+  ctx.quadraticCurveTo(90, 40, 90, -80);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#e9c46a';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(-95, -40, 34, Math.PI * 0.5, Math.PI * 1.5);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(95, -40, 34, -Math.PI * 0.5, Math.PI * 0.5);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd60a';
+  ctx.fillRect(-14, 60, 28, 50);
+  ctx.fillRect(-46, 110, 92, 16);
+  ctx.restore();
+  ctx.fillStyle = '#ffd60a';
+  ctx.font = 'bold 52px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('CHAMPIONS!', W / 2, 520);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '22px Arial, sans-serif';
+  const team = teamById(app.tournament.playerTeamId);
+  ctx.fillText(`${team.name} lift the Harbour Cup — ${app.tournament.results.length} matches, road to the final complete.`, W / 2, 560);
+  for (const b of app.ui.buttons) drawButton(ctx, b, app.ui.hover === b.id);
+  drawTicker(ctx, app.ui);
+}
+
+export function drawOut(ctx, app, now) {
+  ctx.fillStyle = '#14213d';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 44px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('The cup run ends here', W / 2, 260);
+  ctx.font = '20px Arial, sans-serif';
+  ctx.fillStyle = '#a8dadc';
+  ctx.fillText('The harbour crowd applauds you off — start a new run and chase the trophy again.', W / 2, 310);
+  for (const b of app.ui.buttons) drawButton(ctx, b, app.ui.hover === b.id);
+  drawTicker(ctx, app.ui);
 }
