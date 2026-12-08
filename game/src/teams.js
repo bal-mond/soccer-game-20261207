@@ -1,147 +1,62 @@
-// The eight Harbour Cup clubs: original names, kits, ratings and squads.
-// Every player has a rating (pace / shooting / stamina base) and a shirt
-// number. Ratings drive speed, shot power and how fast stamina drains;
-// tired players slow down and fresh substitutes change a game.
+// Harbour Cup team book: eight original harbour-city clubs, their squads,
+// ratings, formations and tactics. No real club or player names anywhere.
 export const TEAMS = [
-  {
-    id: 'rovers', name: 'Harbour Rovers', short: 'ROV', city: 'Old Quay',
-    home: '#1d6fd1', away: '#f4f6f8', trim: '#ffd23f', rating: 84,
-    players: [
-      { name: 'Mara Voss', num: 1, role: 'GK', pace: 62, shot: 30, stamina: 88 },
-      { name: 'Tomas Rill', num: 4, role: 'DF', pace: 74, shot: 55, stamina: 86 },
-      { name: 'Ida Marlowe', num: 6, role: 'MF', pace: 79, shot: 72, stamina: 90 },
-      { name: 'Kito Anan', num: 8, role: 'MF', pace: 83, shot: 76, stamina: 84 },
-      { name: 'Sana Bekele', num: 9, role: 'FW', pace: 88, shot: 89, stamina: 82 },
-    ],
-    subs: [
-      { name: 'Pip Okafor', num: 14, role: 'MF', pace: 86, shot: 70, stamina: 95 },
-      { name: 'Rune Halvors', num: 17, role: 'FW', pace: 90, shot: 84, stamina: 93 },
-    ],
-  },
-  {
-    id: 'gulls', name: 'Dockside Gulls', short: 'GUL', city: 'Pier End',
-    home: '#e8e8e8', away: '#1c2733', trim: '#e4572e', rating: 79,
-    players: [
-      { name: 'Finn Callow', num: 1, role: 'GK', pace: 60, shot: 28, stamina: 85 },
-      { name: 'Bea Lindt', num: 3, role: 'DF', pace: 71, shot: 52, stamina: 84 },
-      { name: 'Oskar Venn', num: 7, role: 'MF', pace: 77, shot: 70, stamina: 87 },
-      { name: 'Lena Pryce', num: 10, role: 'MF', pace: 81, shot: 78, stamina: 83 },
-      { name: 'Dario Fontaine', num: 11, role: 'FW', pace: 85, shot: 84, stamina: 80 },
-    ],
-    subs: [
-      { name: 'Noor Haddad', num: 15, role: 'DF', pace: 76, shot: 58, stamina: 92 },
-      { name: 'Ezra Mbeki', num: 19, role: 'FW', pace: 87, shot: 81, stamina: 90 },
-    ],
-  },
-  {
-    id: 'lanterns', name: 'Lantern Athletic', short: 'LAN', city: 'Beacon Row',
-    home: '#f2b705', away: '#20242a', trim: '#20242a', rating: 82,
-    players: [
-      { name: 'Yusuf Adeyemi', num: 1, role: 'GK', pace: 63, shot: 32, stamina: 87 },
-      { name: 'Greta Sloane', num: 2, role: 'DF', pace: 73, shot: 54, stamina: 85 },
-      { name: 'Marco Tiller', num: 5, role: 'MF', pace: 78, shot: 71, stamina: 88 },
-      { name: 'Anya Petrova', num: 8, role: 'MF', pace: 82, shot: 75, stamina: 86 },
-      { name: 'Jules Moreau', num: 10, role: 'FW', pace: 87, shot: 88, stamina: 81 },
-    ],
-    subs: [
-      { name: 'Hana Sato', num: 13, role: 'MF', pace: 84, shot: 73, stamina: 94 },
-      { name: 'Theo Brandt', num: 18, role: 'FW', pace: 89, shot: 82, stamina: 91 },
-    ],
-  },
-  {
-    id: 'tide', name: 'Tidepool United', short: 'TID', city: 'Salt Marsh',
-    home: '#0e9594', away: '#f4f6f8', trim: '#ffffff', rating: 77,
-    players: [
-      { name: 'Omar Farouk', num: 1, role: 'GK', pace: 61, shot: 29, stamina: 84 },
-      { name: 'Cleo Barnes', num: 4, role: 'DF', pace: 70, shot: 50, stamina: 83 },
-      { name: 'Ravi Menon', num: 6, role: 'MF', pace: 76, shot: 68, stamina: 86 },
-      { name: 'Sofia Almeida', num: 9, role: 'MF', pace: 80, shot: 74, stamina: 84 },
-      { name: 'Kai Nakamura', num: 12, role: 'FW', pace: 84, shot: 83, stamina: 79 },
-    ],
-    subs: [
-      { name: 'Milo Dray', num: 16, role: 'DF', pace: 75, shot: 55, stamina: 93 },
-      { name: 'Iris Fontaine', num: 20, role: 'FW', pace: 86, shot: 80, stamina: 92 },
-    ],
-  },
-  {
-    id: 'ferrymen', name: 'Ferrymen FC', short: 'FER', city: 'Crossing',
-    home: '#7b2d8b', away: '#f4f6f8', trim: '#ffd23f', rating: 80,
-    players: [
-      { name: 'Anders Holt', num: 1, role: 'GK', pace: 62, shot: 31, stamina: 86 },
-      { name: 'Nia Osei', num: 3, role: 'DF', pace: 72, shot: 53, stamina: 85 },
-      { name: 'Pavel Novak', num: 7, role: 'MF', pace: 78, shot: 72, stamina: 87 },
-      { name: 'Mia Kowalski', num: 11, role: 'MF', pace: 81, shot: 77, stamina: 85 },
-      { name: 'Leo Martins', num: 9, role: 'FW', pace: 86, shot: 86, stamina: 80 },
-    ],
-    subs: [
-      { name: 'Zara Iqbal', num: 14, role: 'MF', pace: 85, shot: 71, stamina: 94 },
-      { name: 'Felix Grant', num: 21, role: 'FW', pace: 88, shot: 83, stamina: 91 },
-    ],
-  },
-  {
-    id: 'cranes', name: 'Crane Yard SC', short: 'CRA', city: 'Iron Wharf',
-    home: '#c1272d', away: '#20242a', trim: '#ffffff', rating: 78,
-    players: [
-      { name: 'Boris Kane', num: 1, role: 'GK', pace: 60, shot: 27, stamina: 83 },
-      { name: 'Elif Demir', num: 5, role: 'DF', pace: 71, shot: 51, stamina: 84 },
-      { name: 'Sam Osei', num: 6, role: 'MF', pace: 75, shot: 69, stamina: 85 },
-      { name: 'Nadia Rahal', num: 8, role: 'MF', pace: 79, shot: 73, stamina: 83 },
-      { name: 'Tom Beckett', num: 10, role: 'FW', pace: 85, shot: 85, stamina: 79 },
-    ],
-    subs: [
-      { name: 'Liv Aasen', num: 15, role: 'DF', pace: 74, shot: 56, stamina: 92 },
-      { name: 'Owen Price', num: 22, role: 'FW', pace: 87, shot: 82, stamina: 90 },
-    ],
-  },
-  {
-    id: 'sails', name: 'North Sails', short: 'NOR', city: 'Windward',
-    home: '#12355b', away: '#f4f6f8', trim: '#7fc8f8', rating: 81,
-    players: [
-      { name: 'Henrik Lund', num: 1, role: 'GK', pace: 63, shot: 30, stamina: 87 },
-      { name: 'Aisha Bello', num: 2, role: 'DF', pace: 74, shot: 55, stamina: 86 },
-      { name: 'Diego Fuentes', num: 5, role: 'MF', pace: 79, shot: 73, stamina: 88 },
-      { name: 'Emma Walsh', num: 7, role: 'MF', pace: 82, shot: 76, stamina: 85 },
-      { name: 'Ruben Costa', num: 9, role: 'FW', pace: 88, shot: 87, stamina: 81 },
-    ],
-    subs: [
-      { name: 'Tara Quinn', num: 12, role: 'MF', pace: 83, shot: 72, stamina: 93 },
-      { name: 'Jonas Berg', num: 18, role: 'FW', pace: 89, shot: 84, stamina: 92 },
-    ],
-  },
-  {
-    id: 'buoys', name: 'Buoy Boys', short: 'BUO', city: 'Float Town',
-    home: '#f4841e', away: '#20242a', trim: '#20242a', rating: 76,
-    players: [
-      { name: 'Karl Jansen', num: 1, role: 'GK', pace: 59, shot: 26, stamina: 82 },
-      { name: 'Rosa Vidal', num: 4, role: 'DF', pace: 69, shot: 49, stamina: 82 },
-      { name: 'Ali Hassan', num: 6, role: 'MF', pace: 74, shot: 67, stamina: 84 },
-      { name: 'June Park', num: 10, role: 'MF', pace: 78, shot: 72, stamina: 82 },
-      { name: 'Max Berger', num: 11, role: 'FW', pace: 83, shot: 82, stamina: 78 },
-    ],
-    subs: [
-      { name: 'Sara Lind', num: 13, role: 'DF', pace: 73, shot: 54, stamina: 91 },
-      { name: 'Ben Okafor', num: 17, role: 'FW', pace: 85, shot: 79, stamina: 89 },
-    ],
-  },
+  { id: 'har', name: 'Harbour Athletic', short: 'HAR', colour: '#ffd23e', trim: '#0a2e5c',
+    players: ['Maro Kett', 'Ivo Sandal', 'Rook Venn', 'Tomas Brine', 'Kip Halloway', 'Dario Fenn', 'Luka Salt', 'Ben Okafor', 'Jem Cole', 'Ash Pier', 'Nils Anchor'] },
+  { id: 'dck', name: 'Dockside Rovers', short: 'DCK', colour: '#ff5c5c', trim: '#ffffff',
+    players: ['Pete Crane', 'Milo Hook', 'Sam Tiller', 'Rex Bollard', 'Finn Quay', 'Ollie Mast', 'Gus Rope', 'Theo Buoy', 'Max Ferry', 'Leo Chain', 'Dan Sail'] },
+  { id: 'lan', name: 'Lantern FC', short: 'LAN', colour: '#7a5cff', trim: '#ffd23e',
+    players: ['Ari Glow', 'Noor Wick', 'Ezra Flame', 'Kai Ember', 'Sol Beam', 'Rae Lumen', 'Iris Spark', 'Jonah Torch', 'Mia Candle', 'Eli Prism', 'Zoe Halo'] },
+  { id: 'tid', name: 'Tidepool United', short: 'TID', colour: '#2fd4c4', trim: '#08233f',
+    players: ['Cole Reef', 'Drew Coral', 'Sam Shell', 'Jay Kelp', 'Rob Wave', 'Tim Foam', 'Al Bay', 'Ken Surf', 'Lou Pearl', 'Pat Drift', 'Ray Shore'] },
+  { id: 'gul', name: 'Gullwing City', short: 'GUL', colour: '#ffffff', trim: '#e0245e',
+    players: ['Hugo Wing', 'Faye Soar', 'Otto Glide', 'Nina Crest', 'Paul Feather', 'Sara Beak', 'Tom Talon', 'Eva Plum', 'Ian Swift', 'Amy Gale', 'Bob Storm'] },
+  { id: 'fis', name: 'Fishmarket Town', short: 'FIS', colour: '#ff9f1c', trim: '#123a5e',
+    players: ['Hal Net', 'Sue Catch', 'Vic Scale', 'Amy Trout', 'Joe Bass', 'Kim Pike', 'Lee Carp', 'May Cod', 'Ron Eel', 'Dee Ray', 'Al Tuna'] },
+  { id: 'fog', name: 'Foghorn Albion', short: 'FOG', colour: '#9aa5b1', trim: '#ffd23e',
+    players: ['Bert Horn', 'Sid Mist', 'Al Dew', 'Gus Haze', 'Ted Damp', 'Roy Grey', 'Sam Dusk', 'Kit Murk', 'Lou Smog', 'Pat Cloud', 'Eli Fog'] },
+  { id: 'bea', name: 'Beacon Rangers', short: 'BEA', colour: '#2fae5f', trim: '#ffffff',
+    players: ['Will Light', 'Jack Signal', 'Fred Tower', 'Hank Beam', 'Carl Lens', 'Dave Ray', 'Earl Flash', 'Moe Shine', 'Stu Lamp', 'Vic Glow', 'Art Spark'] },
 ];
 
-export function teamById(id) {
-  return TEAMS.find((t) => t.id === id) || TEAMS[0];
+export const FORMATIONS = {
+  '4-4-2': { gk: [0.06, 0.50], df: [[0.24, 0.16], [0.24, 0.38], [0.24, 0.62], [0.24, 0.84]], mf: [[0.45, 0.14], [0.45, 0.38], [0.45, 0.62], [0.45, 0.86]], fw: [[0.62, 0.35], [0.62, 0.65]] },
+  '4-3-3': { gk: [0.06, 0.50], df: [[0.24, 0.16], [0.24, 0.38], [0.24, 0.62], [0.24, 0.84]], mf: [[0.44, 0.28], [0.42, 0.50], [0.44, 0.72]], fw: [[0.64, 0.16], [0.66, 0.50], [0.64, 0.84]] },
+  '3-5-2': { gk: [0.06, 0.50], df: [[0.22, 0.22], [0.22, 0.50], [0.22, 0.78]], mf: [[0.42, 0.10], [0.42, 0.30], [0.42, 0.50], [0.42, 0.70], [0.42, 0.90]], fw: [[0.62, 0.35], [0.62, 0.65]] },
+};
+
+export const MENTALITIES = {
+  'Park the Bus': { push: 0.55, press: 0.35, risk: 0.25, label: 'Deep block, counter when the moment comes.' },
+  'Balanced': { push: 1.0, press: 0.65, risk: 0.5, label: 'Shape first, then strike.' },
+  'All-Out Attack': { push: 1.45, press: 0.95, risk: 0.85, label: 'Everyone forward. Harbour roars.' },
+};
+
+// Build a squad of 11 (or 5) players with ratings, stamina and a role.
+export function buildSquad(team, count, rng) {
+  const names = [...team.players];
+  const squad = [];
+  const roles = count === 5 ? ['GK', 'DF', 'DF', 'FW', 'FW'] : ['GK', 'DF', 'DF', 'DF', 'DF', 'MF', 'MF', 'MF', 'MF', 'FW', 'FW'];
+  for (let i = 0; i < count; i++) {
+    const pace = 62 + Math.floor(rng() * 30);
+    const shot = 58 + Math.floor(rng() * 36);
+    const pass = 60 + Math.floor(rng() * 34);
+    squad.push({
+      name: names[i % names.length], number: i + 1, role: roles[i],
+      pace, shot, pass, stamina: 100, x: 0, y: 0, vx: 0, vy: 0,
+      homeX: 0, homeY: 0, hasBall: false, tired: false, sub: false,
+    });
+  }
+  return squad;
 }
 
-// A starting eleven (five-a-side) plus bench, as live player objects.
-export function buildSquad(team, side) {
-  const squad = team.players.map((p, i) => ({
-    ...p, team: team.id, side, index: i,
-    x: 0, y: 0, vx: 0, vy: 0, homeX: 0, homeY: 0,
-    stamina: 100, sprinting: false, hasBall: false,
-    skillTimer: 0, diveX: 0, diveY: 0, diving: 0,
-  }));
-  const bench = team.subs.map((p, i) => ({
-    ...p, team: team.id, side, index: 5 + i,
-    x: 0, y: 0, vx: 0, vy: 0, homeX: 0, homeY: 0,
-    stamina: 100, sprinting: false, hasBall: false,
-    skillTimer: 0, diveX: 0, diveY: 0, diving: 0, onBench: true,
-  }));
-  return { squad, bench };
+// League table helpers for Season mode.
+export function emptyTable() {
+  return TEAMS.map((t, i) => ({ idx: i, id: t.id, name: t.name, short: t.short, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }));
+}
+export function applyResult(table, homeIdx, awayIdx, hg, ag) {
+  for (const row of table) {
+    if (row.idx === homeIdx) { row.p++; row.gf += hg; row.ga += ag; if (hg > ag) { row.w++; row.pts += 3; } else if (hg === ag) { row.d++; row.pts++; } else row.l++; }
+    if (row.idx === awayIdx) { row.p++; row.gf += ag; row.ga += hg; if (ag > hg) { row.w++; row.pts += 3; } else if (ag === hg) { row.d++; row.pts++; } else row.l++; }
+  }
+  table.sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf);
 }
